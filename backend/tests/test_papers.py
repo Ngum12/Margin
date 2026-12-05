@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import FastAPI
 from PIL import Image
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.ai.eval_cli import paper_box_preparer
 from app.config import Settings
@@ -34,7 +35,7 @@ from app.sheets.candidate import (
 )
 from app.sheets.tokens import parse_payload
 from tests.conftest import World
-from tests.factories import ApiUser, Factory, make_ready_exam, upload_pdf
+from tests.factories import ApiUser, Factory, make_ready_exam, run_jobs, upload_pdf
 from tests.fake_ollama import FakeOllama
 from tests.scan_builder import ScanBuilder, render_pdf_pages
 
@@ -430,3 +431,55 @@ def test_drawing_boxes_and_short_answers_stay_with_their_question() -> None:
         document.close()
         assert heading_pages == by_question[3], filler_lines
         assert len(set(by_question[4])) >= 2  # long answers may continue overleaf
+
+
+def test_a_document_reusing_a_deleted_documents_id_is_still_extracted(
+    app: FastAPI, world: World
+) -> None:
+    """SQLite reuses the id of a deleted last row. Seen on the owner's machine: a question
+    paper imported after deleting an exam showed "Finished" with nothing extracted, because
+    its job key matched the deleted document's finished job (D-078)."""
+    alice = ApiUser(app, "alice")
+    text = Path(__file__).parents[2].joinpath("docs/pilot/chemistry.txt").read_bytes()
+
+    def import_paper() -> tuple[int, dict[str, Any]]:
+        exam = alice.post(
+            "/api/exams",
+            json={"class_id": world.class_a.id, "subject_code": "chemistry", "title": "Pilot"},
+        ).json()
+        url = f"/api/exams/{exam['id']}/scheme-documents?suffix=.txt&kind=question_paper"
+        assert alice.post(url, content=text).status_code == 202
+        run_jobs(app)
+        return exam["id"], alice.get(f"/api/exams/{exam['id']}/scheme-documents").json()[0]
+
+    first_exam, first = import_paper()
+    assert first["status"] == "ready"
+    assert alice.delete(f"/api/exams/{first_exam}").status_code == 204
+    _, second = import_paper()
+    assert second["id"] == first["id"]  # the id really is reused
+    assert second["status"] == "ready"
+    assert [q["label"] for q in second["proposal"]["questions"]][:2] == ["1(a)", "1(b)"]
+
+
+def test_retired_job_keys_free_the_id_for_a_new_job(db: Session) -> None:
+    from app.db.models import JobType
+    from app.services import jobs
+
+    old = jobs.enqueue(
+        db, JobType.TRANSCRIBE_SCRIPT, {"script_id": 7}, "transcribe:7", max_attempts=1
+    )
+    jobs.enqueue(
+        db, JobType.TRANSCRIBE_PAGE, {"page_id": 7}, "transcribe-page:7:90", max_attempts=1
+    )
+    jobs.retire_keys(db, ["transcribe:7"], ["transcribe-page:7:"])
+    fresh = jobs.enqueue(
+        db, JobType.TRANSCRIBE_SCRIPT, {"script_id": 7}, "transcribe:7", max_attempts=1
+    )
+    assert fresh.id != old.id
+    assert old.idempotency_key.startswith("transcribe:7#retired-")
+    assert (
+        jobs.enqueue(
+            db, JobType.TRANSCRIBE_PAGE, {"page_id": 7}, "transcribe-page:7:90", max_attempts=1
+        ).idempotency_key
+        == "transcribe-page:7:90"
+    )

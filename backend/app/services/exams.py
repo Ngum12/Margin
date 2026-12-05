@@ -4,13 +4,22 @@ half-mark units (D-018)."""
 from datetime import date
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.db.models import Exam, ExamStatus, MarkSchemePoint, Question, SchoolClass, User
+from app.db.models import (
+    Exam,
+    ExamStatus,
+    MarkSchemePoint,
+    Question,
+    SchemeDocument,
+    SchoolClass,
+    User,
+)
 from app.errors import ConflictError, Issue, ValidationFailedError
 from app.marks import from_half_marks, to_half_marks
 from app.schemas.mark_scheme import MarkSchemeIn, PointGroup, PointIn, PointRules, QuestionIn
-from app.services import audit
+from app.services import audit, jobs
 from app.services.access import get_visible_class, get_visible_exam, visible_exams
 from app.services.mark_scheme import MarkSchemeReport, validate_mark_scheme
 from app.services.uploads import has_uploads
@@ -278,4 +287,6 @@ def delete_exam(db: Session, actor: User, exam_id: int) -> None:
         action="delete",
         old_value={**_details(exam), "mark_scheme": scheme_of(exam).model_dump()},
     )
+    documents = db.scalars(select(SchemeDocument.id).where(SchemeDocument.exam_id == exam.id))
+    jobs.retire_keys(db, [f"scheme:{d}" for d in documents])
     db.delete(exam)

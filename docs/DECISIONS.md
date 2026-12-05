@@ -741,3 +741,18 @@ Drawing boxes and answers up to ten lines now stay with their question, longer a
 only with at least three lines on each page, and a section heading moves with its first
 question. `test_drawing_boxes_and_short_answers_stay_with_their_question` covers both and
 fails on the earlier planner.
+
+## D-078 — Job keys of deleted items are retired (2026-12-05)
+
+On the owner's machine a question paper pasted into a new exam showed "Finished" with no
+draft. SQLite gives a new row the id of a deleted last row, and job idempotency keys are built
+from ids (`scheme:2`). The new document 2 matched the finished job of a deleted exam's
+document 2, so `enqueue` returned that job and nothing ran. The same could happen to scripts
+and pages after pages are moved or a scan batch is removed.
+
+`jobs.retire_keys` now renames the keys of jobs whose subject is deleted (exam deletion,
+pages replaced by a re-processed upload, scripts emptied by unassigning), keeping the job rows
+as history. Migration `031985c975e5` retires keys whose subject no longer exists or is newer
+than the job, and queues extraction again for scheme documents left waiting. A document stuck
+in that state also offers "Try again". Both tests (`test_papers.py`, `test_migrations.py`)
+reproduce the owner's case; the first fails without the fix.

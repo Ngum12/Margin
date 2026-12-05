@@ -38,6 +38,7 @@ from app.errors import ConflictError, NotFoundError
 from app.pdf.runner import RenderError, render_pdf
 from app.services import audit, jobs, page_check
 from app.services.access import get_visible_exam, visible_exams
+from app.services.ai_marking import mark_key, transcribe_key
 from app.services.roster import class_students, eligible_student, exam_students
 from app.services.splitting import SheetOwner, place_pages
 
@@ -147,6 +148,12 @@ def _clear_previous_attempt(db: Session, upload: Upload) -> None:
             select(Page.script_id).where(Page.upload_id == upload.id, Page.script_id.is_not(None))
         )
     )
+    page_ids = list(db.scalars(select(Page.id).where(Page.upload_id == upload.id)))
+    jobs.retire_keys(
+        db,
+        [f"identify-candidate:page:{i}" for i in page_ids],
+        [f"transcribe-page:{i}:" for i in page_ids],
+    )
     db.execute(delete(Page).where(Page.upload_id == upload.id))
     db.flush()
     for script_id in script_ids:
@@ -155,8 +162,13 @@ def _clear_previous_attempt(db: Session, upload: Upload) -> None:
         )
         script = db.get(Script, script_id)
         if script is not None and not remaining and script.status == ScriptStatus.WAITING:
-            db.delete(script)
+            _delete_script(db, script)
     db.flush()
+
+
+def _delete_script(db: Session, script: Script) -> None:
+    jobs.retire_keys(db, [transcribe_key(script.id), mark_key(script.id)])
+    db.delete(script)
 
 
 def _script_for(db: Session, exam_id: int, student_id: int) -> Script:
@@ -645,7 +657,7 @@ def unassign_pages(db: Session, actor: User, exam_id: int, page_ids: list[int]) 
     for script in scripts.values():
         _compact_positions(db, script)
         if not script.pages:
-            db.delete(script)
+            _delete_script(db, script)
 
 
 def discard_pages(db: Session, actor: User, exam_id: int, page_ids: list[int]) -> None:

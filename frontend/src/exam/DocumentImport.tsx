@@ -188,7 +188,7 @@ export function DocumentImport({
             </details>
           )}
           {current.error && <p role="status">{t(`errors.${current.error}`)}</p>}
-          {["manual", "failed"].includes(current.status) && (
+          {["manual", "failed", "succeeded"].includes(current.status) && (
             <button
               type="button"
               className="button-secondary"
