@@ -262,7 +262,9 @@ export function QuestionPaper({ examId, status }: { examId: number; status: Exam
         </form>
         <div className="paper-preview" aria-label={t("paper.previewLabel")}>
           <div className="row-actions">
-            <span className="muted">{t("paper.previewNote")}</span>
+            <span className="muted">
+              {t(paper.issued ? "paper.previewIssued" : "paper.previewNote")}
+            </span>
             <button
               type="button"
               className="button-secondary"

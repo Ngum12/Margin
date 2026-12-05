@@ -6,6 +6,11 @@ improve.
 
 ## Before the exam
 
+Ready-made pilot papers are in `docs/pilot/`: paste `chemistry.txt`, `economics.txt` or
+`mathematics.txt` under "Original and draft scheme" (Question paper), and use
+`MARK_SCHEMES.md` for the points.
+
+
 1. **Students.** Add the class (Classes, or Registers). Every student gets a candidate number
    such as `0147-3`. Print sign-in slips (Student access) or read the numbers out; students
    copy their number into their exercise book. The last digit is a check digit, so most

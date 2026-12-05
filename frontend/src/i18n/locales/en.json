@@ -1197,6 +1197,7 @@
     "typedCode": "Code under the QR",
     "lookUp": "Look up",
     "codeFound": "{{exam}}, page {{page}}",
-    "codeFoundContinuation": "{{exam}}, continuation sheet"
+    "codeFoundContinuation": "{{exam}}, continuation sheet",
+    "previewIssued": "Preview without codes. Download the PDF to print: every page carries its QR codes."
   }
 }

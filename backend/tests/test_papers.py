@@ -385,3 +385,48 @@ def test_paper_changes_are_refused_once_pages_were_scanned(
     refused = alice.put(f"/api/exams/{exam_id}/paper", json={**settings, "mode": "named"})
     assert refused.status_code == 409
     assert refused.json()["code"] == "paper.mode_locked"
+
+
+def test_drawing_boxes_and_short_answers_stay_with_their_question() -> None:
+    import pypdfium2 as pdfium
+
+    from app.papers.layout import (
+        LINE_MM,
+        PageIdentity,
+        PaperInfo,
+        QuestionLayout,
+        plan_paper,
+        render,
+    )
+
+    info = PaperInfo(title="Mock", subtitle="Form 5")
+    # Filler pushes later questions near the foot of page 1, where they used to split.
+    for filler_lines in range(10, 26):
+        questions = [
+            QuestionLayout(1, "1", "Explain.", 4, answer_lines=filler_lines),
+            QuestionLayout(2, "2", "Write an equation.", 3, answer_lines=6),
+            QuestionLayout(
+                3, "3", "Draw the apparatus.", 4, "Section B", "drawing", answer_lines=14
+            ),
+            QuestionLayout(4, "4", "Discuss.", 10, answer_lines=40),
+        ]
+        plan = plan_paper(info, questions)
+        by_question: dict[int, list[int]] = {}
+        for box in plan.boxes:
+            by_question.setdefault(box.question_id, []).append(box.page_number)
+        long_answer = [b for b in plan.boxes if b.question_id == 4]
+        for box in long_answer[:-1]:  # every piece left at the foot of a page
+            assert box.height_mm >= 3 * LINE_MM - 0.01, filler_lines
+        assert len(by_question[2]) == 1, filler_lines
+        assert len(by_question[3]) == 1, filler_lines
+        # The section heading is printed on the page of its first question, not left behind.
+        pdf = render(plan, info, [PageIdentity(n + 1, None) for n in range(plan.page_count)])
+        document = pdfium.PdfDocument(pdf)
+        heading_pages = [
+            n + 1
+            for n in range(len(document))
+            if "Section B" in document[n].get_textpage().get_text_range()
+        ]
+        document.close()
+        assert heading_pages == by_question[3], filler_lines
+        assert len(set(by_question[4])) >= 2  # long answers may continue overleaf

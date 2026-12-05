@@ -265,6 +265,12 @@ def _image_at(path: Path, x_mm: float, top_mm: float, width_mm: float, height_mm
     return draw
 
 
+# Answers up to this height stay on one page with their question; longer ones may split, leaving
+# at least MIN_SPLIT_MM on each page.
+SHORT_ANSWER_MM = 10 * LINE_MM
+MIN_SPLIT_MM = 3 * LINE_MM
+
+
 def plan_paper(info: PaperInfo, questions: list[QuestionLayout]) -> PaperPlan:
     """Lay out the paper's pages and answer boxes. Deterministic: the same questions always give
     the same pages and boxes."""
@@ -287,11 +293,8 @@ def plan_paper(info: PaperInfo, questions: list[QuestionLayout]) -> PaperPlan:
 
     section = ""
     for question in questions:
-        if question.section and question.section != section:
-            section = question.section
-            if flow.room() < 40 and not flow.fresh:
-                flow.new_page()
-            flow.y += _typeset(flow, f"**{section}**", LEFT, width, 11.5) + 2
+        heading = question.section if question.section and question.section != section else ""
+        section = question.section or section
         label_w = max(12.0, fonts.text_width(question.label, fonts.BOLD, 11) / mm + 3)
         x = LEFT + label_w
         marks = _text(info, "marks").format(n=question.marks) if info.show_marks else ""
@@ -302,9 +305,16 @@ def plan_paper(info: PaperInfo, questions: list[QuestionLayout]) -> PaperPlan:
             figure = _figure_size(question.figure, prompt_w, 90.0)
         figure_h = figure[1] + 3 if figure else 0.0
         answer_h = question.answer_lines * LINE_MM if question.answer_space != "none" else 0.0
-        first_answer = min(answer_h, 2 * LINE_MM)
-        if prompt_h + figure_h + first_answer + 2 > flow.room() and not flow.fresh:
+        # Keep a question with its whole answer space when it is a drawing or short; a long
+        # answer may continue overleaf, but only after at least a few lines.
+        kind = question.answer_space
+        keep = answer_h if kind == "drawing" or answer_h <= SHORT_ANSWER_MM else MIN_SPLIT_MM
+        heading_h = _measure(f"**{heading}**", width, 11.5) + 2 if heading else 0.0
+        if heading_h + prompt_h + figure_h + keep + 2 > flow.room() and not flow.fresh:
             flow.new_page()
+        started_fresh = flow.fresh
+        if heading:  # a section heading always moves with its first question
+            flow.y += _typeset(flow, f"**{heading}**", LEFT, width, 11.5) + 2
         top = flow.y
         flow.add(_text_at(LEFT, top, question.label, fonts.BOLD, 11))
         if marks:
@@ -314,10 +324,13 @@ def plan_paper(info: PaperInfo, questions: list[QuestionLayout]) -> PaperPlan:
             flow.add(_image_at(question.figure, x, flow.y, *figure))
             flow.y += figure_h
         remaining = answer_h
-        kind = question.answer_space
         while remaining > 0.01:
             if kind == "drawing":
                 height = min(remaining, BODY_BOTTOM - BODY_TOP - 10)
+                if height > flow.room() and started_fresh:
+                    # Taller than what is left of a page that began with this question:
+                    # shrink the box rather than split it from its question.
+                    height = max(flow.room() - 1, 4 * LINE_MM)
                 if height > flow.room() and not flow.fresh:
                     flow.new_page()
                     flow.y += _typeset(
@@ -326,7 +339,7 @@ def plan_paper(info: PaperInfo, questions: list[QuestionLayout]) -> PaperPlan:
                 _answer_box(flow, question, kind, x, height, _text(info, "drawing"))
                 remaining = 0
                 continue
-            if flow.room() < 2 * LINE_MM:
+            if flow.room() < MIN_SPLIT_MM:
                 flow.new_page()
                 flow.y += _typeset(
                     flow, _text(info, "continued").format(label=question.label), x, 150, 9

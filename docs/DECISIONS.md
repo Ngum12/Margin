@@ -733,3 +733,11 @@ The first full backend run after the model change failed
 yet. The translations were added; the test is unchanged. During development, `\degC` printed
 as "degC" because commands matched the first entry rather than the longest; matching is now
 longest-prefix and covered by a test.
+
+Building the pilot papers end to end on a running copy showed two layout faults the tests had
+not covered: a drawing box split across two pages (empty unboxed space, then the box marked
+"continued"), and a section heading left at the foot of a page while its question moved on.
+Drawing boxes and answers up to ten lines now stay with their question, longer answers split
+only with at least three lines on each page, and a section heading moves with its first
+question. `test_drawing_boxes_and_short_answers_stay_with_their_question` covers both and
+fails on the earlier planner.

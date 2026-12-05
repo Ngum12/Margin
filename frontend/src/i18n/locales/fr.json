@@ -1197,6 +1197,7 @@
     "typedCode": "Code sous le QR",
     "lookUp": "Rechercher",
     "codeFound": "{{exam}}, page {{page}}",
-    "codeFoundContinuation": "{{exam}}, feuille intercalaire"
+    "codeFoundContinuation": "{{exam}}, feuille intercalaire",
+    "previewIssued": "Aperçu sans codes. Téléchargez le PDF pour imprimer : chaque page porte ses QR codes."
   }
 }
