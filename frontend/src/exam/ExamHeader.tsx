@@ -43,6 +43,9 @@ export function ExamHeader({ exam }: { exam: HeaderExam }) {
     [exam.id, known, exam.status],
   );
   const sheets = useLoad(() => api.coverSheets(exam.id), [exam.id, exam.status]);
+  // An issued question paper also counts as the sheets being ready (D-077).
+  const paper = useLoad(() => api.paper(exam.id).catch(() => null), [exam.id, exam.status]);
+  const paperIssued = paper.state.status === "ready" && paper.state.data?.issued === true;
   const full = known ? exam : summary.state.status === "ready" ? summary.state.data : null;
   const className = exam.class_name ?? full?.class_name;
   useBreadcrumb([...(className ? [{ label: className }] : []), { label: exam.title, to: base }]);
@@ -51,8 +54,9 @@ export function ExamHeader({ exam }: { exam: HeaderExam }) {
     ? workflowSteps({
         status: exam.status,
         scripts: full.scripts,
-        sheetsReady:
-          sheets.state.status === "ready"
+        sheetsReady: paperIssued
+          ? true
+          : sheets.state.status === "ready"
             ? sheets.state.data.length > 0 && sheets.state.data.every((r) => r.has_sheet)
             : null,
       })

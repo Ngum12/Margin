@@ -28,6 +28,7 @@ from app.schemas.portal import (
 from app.services import audit, credentials, portal, student_auth
 from app.services.access import get_visible_exam
 from app.services.red_pen import script_red_pen
+from app.sheets.candidate import format_number
 
 router = APIRouter(tags=["student portal"])
 
@@ -59,6 +60,7 @@ def me(session: StudentSession, db: DbSession) -> dict[str, Any]:
         "idle_minutes": student_auth.policy(db, session.account.student.school_id).idle_minutes,
         "code": session.account.student.code,
         "name": session.account.student.display_name,
+        "candidate": format_number(session.account.student.candidate_number),
         "must_change_pin": session.account.must_change_pin,
         "csrf_token": session.csrf_token,
     }

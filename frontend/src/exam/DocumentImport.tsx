@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { request } from "../api/client";
+import { api } from "../api/endpoints";
 import type { MarkSchemeInput } from "../api/types";
 import { ErrorMessage, Field } from "../components/ui";
 import { useLoad } from "../components/useLoad";
@@ -13,6 +14,11 @@ type Document = {
   text: string;
   proposal: MarkSchemeInput | null;
   error: string | null;
+};
+const DOCUMENT_LABELS: Record<string, string> = {
+  scheme: "scheme",
+  question_paper: "paper",
+  scheme_draft: "draftLabel",
 };
 type Entry = { id: number; title: string; subject_code: string };
 export function DocumentImport({
@@ -116,6 +122,21 @@ export function DocumentImport({
               {t("schemeImport.extract")}
             </button>
           </details>
+          <p className="muted">{t("schemeImport.draftHelp")}</p>
+          <button
+            type="button"
+            className="button-secondary"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                const item = await api.draftScheme(examId);
+                setSelected(item.id);
+                reload();
+              })
+            }
+          >
+            {t("schemeImport.draft")}
+          </button>
         </>
       )}
       <ErrorMessage error={error} />
@@ -130,7 +151,7 @@ export function DocumentImport({
           >
             {documents.map((d) => (
               <option key={d.id} value={d.id}>
-                {t(`schemeImport.${d.kind === "scheme" ? "scheme" : "paper"}`)} {d.id} ·{" "}
+                {t(`schemeImport.${DOCUMENT_LABELS[d.kind] ?? "paper"}`)} {d.id} ·{" "}
                 {t(`schemeImport.status.${d.status}`)}
               </option>
             ))}

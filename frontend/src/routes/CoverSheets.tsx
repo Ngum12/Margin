@@ -7,6 +7,7 @@ import { api } from "../api/endpoints";
 import { ErrorMessage, Loading } from "../components/ui";
 import { useLoad } from "../components/useLoad";
 import { ExamHeader } from "../exam/ExamHeader";
+import { QuestionPaper } from "../paper/QuestionPaper";
 
 export default function CoverSheets() {
   const { t } = useTranslation();
@@ -38,6 +39,8 @@ export default function CoverSheets() {
   return (
     <section>
       <ExamHeader exam={exam} />
+      <QuestionPaper examId={examId} status={exam.status} />
+      <h2 className="sheets-other-title">{t("paper.otherWays")}</h2>
       {exam.status === "draft" ? (
         <p className="card">{t("sheets.needReady")}</p>
       ) : rows.length === 0 ? (

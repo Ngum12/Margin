@@ -20,6 +20,8 @@ class SheetOwner:
     student_id: int | None
     page_number: int | None = None
     sheet_id: int | None = None
+    # A photocopy master page: shared by every student, identified by the written number.
+    master: bool = False
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,7 @@ class _Classified:
     student_id: int | None = None
     reason: UnassignedReason | None = None
     detected_exam_id: int | None = None
+    master: bool = False
 
 
 def _classify(
@@ -85,6 +88,7 @@ def _classify(
                 student_id=owner.student_id,
                 page_number=owner.page_number,
                 sheet_id=owner.sheet_id,
+                master=owner.master,
             )
         return _Classified(_Kind.GOOD_COVER, student_id=owner.student_id)
     if page.qr_damaged:
@@ -127,13 +131,16 @@ def place_pages(
             current_student, problem_cover = None, page.index
             key = (info.student_id or 0, info.page_number or 0)
             issue = None
-            if info.student_id is None:
+            if info.master:
+                issue = UnassignedReason.CANDIDATE_NUMBER
+            elif info.student_id is None:
                 issue = UnassignedReason.SPARE_SHEET
             elif key in received_pages:
                 issue = UnassignedReason.ALREADY_UPLOADED
             elif key in seen_sheet_pages:
                 issue = UnassignedReason.DUPLICATE_IN_UPLOAD
-            seen_sheet_pages.add(key)
+            if not info.master:
+                seen_sheet_pages.add(key)
             placements.append(
                 Placement(
                     page.index,

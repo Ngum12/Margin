@@ -2,6 +2,7 @@
 half-mark units (D-018)."""
 
 from datetime import date
+from pathlib import Path
 
 from sqlalchemy.orm import Session, selectinload
 
@@ -32,6 +33,11 @@ def _check_subject(actor: User, subject_code: str) -> None:
         )
 
 
+def figure_path(exam_id: int, name: str) -> str:
+    """Where an uploaded question figure is kept, relative to MARGIN_DATA_DIR."""
+    return f"figures/{exam_id}/{name}"
+
+
 def scheme_of(exam: Exam) -> MarkSchemeIn:
     """The stored mark scheme in whole-mark API form."""
     return MarkSchemeIn(
@@ -50,6 +56,10 @@ def scheme_of(exam: Exam) -> MarkSchemeIn:
                     )
                     for p in q.points
                 ],
+                section=q.section,
+                answer_space=q.answer_space,  # type: ignore[arg-type]
+                answer_lines=q.answer_lines,
+                figure=Path(q.figure_path).name if q.figure_path else None,
             )
             for q in exam.questions
         ]
@@ -175,6 +185,10 @@ def replace_mark_scheme(
                 prompt_text=q.prompt_text,
                 max_half_marks=to_half_marks(q.max_marks),
                 position=qi,
+                section=q.section,
+                answer_space=q.answer_space,
+                answer_lines=q.answer_lines,
+                figure_path=figure_path(exam.id, q.figure) if q.figure else None,
                 points=[
                     MarkSchemePoint(
                         description=p.description,

@@ -55,6 +55,7 @@ class IntakePage(IdMixin, Base):
     answer_sheet_id: Mapped[int | None] = mapped_column(ForeignKey("answer_sheet.id"))
     suggested_student_id: Mapped[int | None] = mapped_column(ForeignKey("student.id"))
     identification_model: Mapped[str | None] = mapped_column(String(100))
+    identification_note: Mapped[str | None] = mapped_column(String(40))
     batch_id: Mapped[int] = mapped_column(ForeignKey("scan_batch.id"), index=True)
     source_index: Mapped[int] = mapped_column(Integer)
     image_path: Mapped[str] = mapped_column(String(500))

@@ -681,3 +681,55 @@ tally per exam. Literata is removed from the bundle and the notices; no package 
 Only native browser features are used (container queries, view transitions, scroll-driven
 animation, `@starting-style`, `field-sizing`), all with reduced-motion fallbacks.
 The browser test's dashboard heading changed with the English title ("Today's marking").
+
+## D-077 — Question papers, candidate numbers and box reading (2026-12-05)
+
+The owner asked Margin to build the paper students write on, so answers land in known places
+and pages find their student without a printed cover sheet per student.
+
+- **Question paper builder.** Questions in the mark scheme editor gain a section, an answer
+  space (ruled lines, working box, drawing box or none), a line count and an optional figure
+  (PNG/JPEG, re-encoded, stored under `figures/<exam>/`). `app/papers/layout.py` plans the
+  pages and draws them with ReportLab; `app/papers/notation.py` is a small typesetter for
+  subscripts, superscripts, fractions, roots, arrows and Greek letters, with no new package.
+  The preview is the same PDF rendered by the existing render worker (child process).
+- **Two modes.** The default is a *photocopy master*: one shared set of pages whose QR codes
+  name the exam and page only. Students write a candidate number and their name in boxes at
+  the top of each page. *Named papers* print one copy per student with both already filled.
+  The mode cannot change once pages are scanned (`paper.mode_locked`).
+- **Frame.** Each page has two QR codes in opposite corners (either one is enough), the
+  human-readable code under the top one, and a "do not write here" strip at the foot. A
+  continuation sheet (page 0) takes overflow answers.
+- **Candidate numbers.** Each student gets a permanent number per school: four digits and a
+  Luhn check digit (`0147-3`). It is assigned on insert, backfilled by the migration, and
+  printed on sign-in slips and shown in the student portal with an optional "I've copied my
+  number" reminder. The number carries no personal data.
+- **Recognition rule.** The local model reads only the number-and-name strip. A page is
+  placed automatically only when the number is valid, belongs to a student on the exam's
+  register, and the written name agrees (similarity of at least 0.6). Everything else goes to
+  the tray with a suggestion and a reason (`paper.note.*`); a teacher confirms with one click.
+  Names read here are used for this match only and never reach grading inputs or exports.
+  Teachers can also type the code under a QR to find the exam and page.
+- **Box reading.** The two QR centres give a mapping from page millimetres to pixels, so
+  written-answer boxes are cropped and stacked under their question label for the reader.
+  Drawing boxes are excluded and drawing questions are left out of the marker's
+  specification: the teacher marks them. If the mapping fails, the whole page is read as
+  before. `MARGIN_PAPER_BOX_READING=false` turns this off.
+- **Import and drafting.** Pasted or uploaded question papers are split by rules first
+  (numbering, parts, sections, marks in brackets) and only then by the local model. "Draft a
+  mark scheme from my questions" asks the local model for marking points; the teacher's
+  questions are kept and the draft is never confirmed automatically.
+- **Evaluation.** `app.cli evaluate --paper-boxes <boxes.json>` reads with the same box
+  crops (the file is downloadable from the paper panel), cached separately from whole-page
+  transcriptions.
+
+Migration `0f1c5aa16321` adds `paper_box`, the new question, exam, page and intake columns,
+and widens the reason and job-type CHECK constraints; it backfills candidate numbers in
+creation order. An unused rules-only parse endpoint was removed before commit because
+pasted text already goes through document import.
+
+The first full backend run after the model change failed
+`test_every_tray_reason_is_translated`: the new `candidate_number` tray reason had no text
+yet. The translations were added; the test is unchanged. During development, `\degC` printed
+as "degC" because commands matched the first entry rather than the longest; matching is now
+longest-prefix and covered by a test.

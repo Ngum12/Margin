@@ -205,6 +205,7 @@ def intake(db: DbSession, actor: CurrentUser) -> dict[str, object]:
                 "reason": p.reason,
                 "exam_id": p.exam_id,
                 "suggested_student_id": p.suggested_student_id,
+                "identification_note": p.identification_note,
                 "answer_sheet_id": p.answer_sheet_id,
             }
             for p in pages

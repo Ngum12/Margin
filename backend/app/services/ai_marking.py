@@ -61,7 +61,9 @@ def exam_spec(exam: Exam, curriculum: str) -> ExamSpec:
                 ),
             )
             for q in exam.questions
-            if any(not (p.rules or {}).get("teacher_only", False) for p in q.points)
+            # Drawn answers are the teacher's to mark (D-077); so are teacher-only points.
+            if q.answer_space != "drawing"
+            and any(not (p.rules or {}).get("teacher_only", False) for p in q.points)
         ),
     )
 

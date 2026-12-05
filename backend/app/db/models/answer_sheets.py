@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.clock import utcnow
@@ -8,7 +8,12 @@ from app.db.base import Base, IdMixin, UTCDateTime
 
 
 class AnswerSheet(IdMixin, Base):
-    """One random token per physical page; spare tokens have no student until confirmed."""
+    """One random token per physical page; spare tokens have no student until confirmed.
+
+    Layouts: ``answer`` and ``labels`` (blank named sheets and stickers); ``paper`` (a named
+    question-paper page, or a student's copy of a master page, never printed); ``master`` (one
+    photocopy master page per exam page, no student: the candidate number says whose it is).
+    """
 
     __tablename__ = "answer_sheet"
 
@@ -20,3 +25,19 @@ class AnswerSheet(IdMixin, Base):
     spare: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class PaperBox(IdMixin, Base):
+    """Where an answer box sits on a printed question-paper page, in millimetres from the
+    page's top-left corner. Recorded when the paper is issued; used to read box by box."""
+
+    __tablename__ = "paper_box"
+
+    exam_id: Mapped[int] = mapped_column(ForeignKey("exam.id", ondelete="CASCADE"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("question.id", ondelete="CASCADE"))
+    page_number: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(10))
+    x_mm: Mapped[float] = mapped_column(Float)
+    y_mm: Mapped[float] = mapped_column(Float)
+    width_mm: Mapped[float] = mapped_column(Float)
+    height_mm: Mapped[float] = mapped_column(Float)

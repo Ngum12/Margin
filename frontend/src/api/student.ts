@@ -4,6 +4,7 @@ let csrf: string | null = null;
 export interface StudentMe {
   idle_minutes?: number;
   code: string;
+  candidate?: string;
   name: string | null;
   must_change_pin: boolean;
   csrf_token: string;

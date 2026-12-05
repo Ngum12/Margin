@@ -117,6 +117,9 @@ class UnassignedReason(StrEnum):
     DUPLICATE_IN_UPLOAD = "duplicate_in_upload"
     ALREADY_UPLOADED = "already_uploaded"
     RETURNED_BY_TEACHER = "returned_by_teacher"
+    # A photocopied question-paper page: the student is known only from the candidate number
+    # written on it, which needs reading (and, when uncertain, a teacher).
+    CANDIDATE_NUMBER = "candidate_number"
 
 
 class Page(IdMixin, Base):
@@ -160,6 +163,11 @@ class Page(IdMixin, Base):
     related_page_id: Mapped[int | None] = mapped_column(ForeignKey("page.id"))
     # For "other_exam": the exam the sheet belongs to.
     detected_exam_id: Mapped[int | None] = mapped_column(ForeignKey("exam.id"))
+    # Question papers: who the written candidate number and name point to. A suggestion for
+    # the teacher; set without assigning unless both agree (see services.candidates).
+    suggested_student_id: Mapped[int | None] = mapped_column(ForeignKey("student.id"))
+    identification_model: Mapped[str | None] = mapped_column(String(100))
+    identification_note: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     upload: Mapped[Upload] = relationship()

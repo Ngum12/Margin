@@ -12,7 +12,8 @@
     "cancel": "Annuler",
     "close": "Fermer",
     "yes": "Oui",
-    "remove": "Supprimer"
+    "remove": "Supprimer",
+    "retry": "Réessayer"
   },
   "language": {
     "label": "Langue",
@@ -177,7 +178,8 @@
     "namesHint": "Laissez vide pour ajouter des élèves avec un code seulement.",
     "countLabel": "Ou nombre d'élèves",
     "countHint": "Utilisé seulement si aucun nom n'est saisi.",
-    "create": "Ajouter les élèves"
+    "create": "Ajouter les élèves",
+    "candidate": "Numéro de candidat"
   },
   "errors": {
     "generic": "Une erreur s'est produite. Veuillez réessayer.",
@@ -319,6 +321,15 @@
       "invalid": "Lecture impossible. Utilisez une colonne Nom en XLSX/CSV ou modifiez l’aperçu.",
       "duplicate_code": "Un code élève apparaît plusieurs fois.",
       "order": "Incluez chaque élève actif une seule fois."
+    },
+    "paper": {
+      "locked": "Cette épreuve est terminée ; son sujet ne peut plus changer.",
+      "mode_locked": "Des pages ont déjà été numérisées : le type de sujet ne peut plus changer.",
+      "pages_locked": "Des pages ont déjà été numérisées : le sujet ne peut pas être réédité.",
+      "no_questions": "Ajoutez des questions avant d'éditer le sujet.",
+      "not_issued": "Éditez d'abord le sujet.",
+      "changed": "Les questions ont changé depuis l'édition du sujet. Éditez-le à nouveau.",
+      "figure_invalid": "Utilisez une image PNG ou JPEG sous la taille limite."
     }
   },
   "issues": {
@@ -444,7 +455,8 @@
       "returned_by_teacher": "Remise dans les pages non attribuées par un enseignant.",
       "absent_student": "Une copie est arrivée pour un élève absent. Vérifiez sa présence.",
       "spare_sheet": "Feuille supplémentaire : confirmez l’élève et le numéro de page.",
-      "script_locked": "La correction a commencé. Vérifiez la copie avant de modifier ses pages."
+      "script_locked": "La correction a commencé. Vérifiez la copie avant de modifier ses pages.",
+      "candidate_number": "Page de sujet : lecture du numéro de candidat en attente."
     },
     "pageFlag": {
       "no_answer_pages": "À vérifier : seulement une fiche de couverture, aucune page de réponse.",
@@ -835,7 +847,8 @@
       "absent": "Une copie est arrivée pour un élève absent. Vérifiez sa présence.",
       "spare": "Feuille supplémentaire : confirmez l’élève et le numéro de page.",
       "retired_sheet": "Cette feuille a été remplacée. Vérifiez le nombre de pages prévu.",
-      "duplicate_page": "Cette page numérotée est déjà reçue. Vérifiez les doublons."
+      "duplicate_page": "Cette page numérotée est déjà reçue. Vérifiez les doublons.",
+      "candidate": "Page de sujet : lecture du numéro de candidat en attente."
     },
     "selectStudents": "Choisir les élèves",
     "printSelected": "Imprimer la sélection",
@@ -909,7 +922,10 @@
       "ready": "Prêt à comparer",
       "manual": "Vérification manuelle requise",
       "succeeded": "Terminé"
-    }
+    },
+    "draft": "Préparer un barème à partir de mes questions",
+    "draftHelp": "Le modèle local propose des points de barème pour les questions enregistrées. Vérifiez et modifiez chaque point avant de confirmer.",
+    "draftLabel": "Barème proposé"
   },
   "automaticMarking": {
     "enabled": "Démarrer la correction à l’arrivée des scans",
@@ -1044,7 +1060,11 @@
     "average": "Moyenne de classe : {{marks}}",
     "pointOnPage": "Touchez l’endroit sur votre page (facultatif)",
     "examNumber": "Examen {{number}}",
-    "training_consent": "Autoriser l’apprentissage local sur les corrections avec consentement individuel"
+    "training_consent": "Autoriser l’apprentissage local sur les corrections avec consentement individuel",
+    "candidateTitle": "Votre numéro de candidat",
+    "candidateHelp": "Écrivez ce numéro et votre nom dans les cases en haut de chaque page d'examen. Recopiez-le maintenant dans votre cahier.",
+    "candidateAcknowledge": "J'ai recopié mon numéro",
+    "candidateCopied": "Vous avez recopié votre numéro. Gardez-le précieusement."
   },
   "register": {
     "title": "Registres de classe",
@@ -1077,5 +1097,106 @@
       "succeeded": "Préparation de l’aperçu"
     },
     "retry": "Réessayer"
+  },
+  "paper": {
+    "title": "Sujet d'examen",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
+    "issuedAs": {
+      "master": "édité comme original à photocopier",
+      "named": "édité en copies nominatives"
+    },
+    "help": "Préparez le sujet sur lequel les élèves écrivent. Chaque page porte des QR codes pour retrouver l'épreuve et la page.",
+    "mode": "Type de sujet",
+    "modes": {
+      "master": "Original à photocopier",
+      "masterHelp": "Imprimez une fois puis photocopiez. Les élèves écrivent leur numéro de candidat et leur nom sur chaque page ; Margin les lit et range les pages.",
+      "named": "Copies nominatives",
+      "namedHelp": "Une copie imprimée par élève, avec le nom et le numéro de candidat déjà remplis."
+    },
+    "heading": "En-tête",
+    "headingHint": "Par exemple : Examen blanc de Form 5",
+    "instructions": "Consignes aux candidats",
+    "duration": "Durée (minutes)",
+    "continuation": "Feuilles intercalaires",
+    "showMarks": "Afficher les points à côté de chaque question",
+    "save": "Enregistrer les réglages du sujet",
+    "saved": "Réglages du sujet enregistrés.",
+    "previewPdf": "Ouvrir l'aperçu PDF",
+    "issueTitle": "Éditer le sujet",
+    "issueNeedsReady": "Marquez l'épreuve comme prête avant d'éditer le sujet.",
+    "editQuestions": "Modifier les questions",
+    "issueHelp": {
+      "master": "L'édition fige les pages. Imprimez l'original, photocopiez un jeu par élève et quelques feuilles intercalaires.",
+      "named": "L'édition fige les pages et imprime une copie par élève de la liste."
+    },
+    "saveFirst": "Enregistrez vos modifications avant d'éditer.",
+    "issue": "Éditer le sujet",
+    "reissue": "Éditer à nouveau",
+    "issued": "Sujet édité.",
+    "download": "Télécharger le PDF",
+    "print": "Envoyer à l'imprimante",
+    "sentToPrinter": "Envoyé à l'imprimante.",
+    "matching": "{{matched}} pages rangées par numéro de candidat, {{needYou}} vous attendent.",
+    "openTray": "Ouvrir le bac",
+    "boxesFile": "Position des cases réponse (pour l'évaluation)",
+    "previewLabel": "Aperçu du sujet",
+    "previewNote": "Aperçu seulement : les QR codes apparaissent une fois le sujet édité.",
+    "refresh": "Actualiser l'aperçu",
+    "previewPage": "Page {{number}}",
+    "otherWays": "Autres feuilles de réponse",
+    "section": "Partie",
+    "sectionHint": "Commence un nouveau titre de partie, par exemple Partie B",
+    "answerSpace": "Espace de réponse",
+    "space": {
+      "lines": "Lignes",
+      "working": "Cadre de calcul",
+      "drawing": "Cadre de dessin (corrigé par l'enseignant)",
+      "none": "Aucun espace"
+    },
+    "answerLines": "Lignes",
+    "figure": "Figure",
+    "figureAlt": "Figure de cette question",
+    "removeFigure": "Retirer la figure",
+    "drawingTeacher": "Les dessins ne sont pas lus par le modèle. Vous les corrigez vous-même pendant la revue.",
+    "symbols": {
+      "label": "Symboles",
+      "subscript": "Indice",
+      "superscript": "Exposant",
+      "fraction": "Fraction",
+      "root": "Racine carrée",
+      "arrow": "Flèche de réaction",
+      "equilibrium": "Flèche d'équilibre",
+      "degree": "Degré",
+      "times": "Multiplié par",
+      "divide": "Divisé par",
+      "plusMinus": "Plus ou moins",
+      "lessEqual": "Inférieur ou égal",
+      "greaterEqual": "Supérieur ou égal",
+      "delta": "Delta",
+      "pi": "Pi",
+      "theta": "Thêta",
+      "mu": "Mu"
+    },
+    "note": {
+      "matched": "Associée par numéro de candidat et nom.",
+      "empty": "Aucun numéro de candidat écrit.",
+      "malformed": "Le numéro de candidat n'a pas pu être lu clairement.",
+      "bad_check": "Le chiffre de contrôle du numéro est faux : erreur de lecture ou d'écriture probable.",
+      "unknown_number": "Aucun élève de cette épreuve n'a ce numéro de candidat.",
+      "name_mismatch": "Le nom ne correspond pas à l'élève qui a ce numéro.",
+      "name_unclear": "Le numéro est valide mais le nom n'a pas pu être confirmé.",
+      "unreadable": "Le numéro et le nom n'ont pas pu être lus.",
+      "duplicate_page": "Cet élève a déjà cette page.",
+      "absent_has_scan": "Cet élève est marqué absent.",
+      "locked": "La copie de cet élève est déjà en cours de correction.",
+      "wrong_student": "Cet élève n'est pas sur la liste de l'épreuve.",
+      "sheets_need_ready": "L'épreuve n'est pas prête pour les numérisations."
+    },
+    "assignSuggested": "Attribuer à {{name}}",
+    "typedCode": "Code sous le QR",
+    "lookUp": "Rechercher",
+    "codeFound": "{{exam}}, page {{page}}",
+    "codeFoundContinuation": "{{exam}}, feuille intercalaire"
   }
 }

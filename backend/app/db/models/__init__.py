@@ -16,7 +16,7 @@ from app.db.models.ai import (
     TranscriptionSource,
     WorkerHeartbeat,
 )
-from app.db.models.answer_sheets import AnswerSheet
+from app.db.models.answer_sheets import AnswerSheet, PaperBox
 from app.db.models.audit import AuditEvent
 from app.db.models.classes import SchoolClass, Student
 from app.db.models.exams import Exam, ExamStatus, MarkSchemePoint, Question
@@ -61,6 +61,7 @@ __all__ = [
     "ModelVersion",
     "Page",
     "PageState",
+    "PaperBox",
     "PrintJob",
     "Question",
     "QuestionComment",

@@ -252,20 +252,40 @@ def require_complete(db: Session, exam_id: int, student_id: int) -> None:
 
 
 def grading_image(db: Session, page: Page, settings: Settings) -> tuple[Path, int]:
-    """Mask identifying header on an upright derivative; preserve the original scan."""
+    """Mask identifying header on an upright derivative; preserve the original scan.
+
+    A question-paper page is read box by box when its two codes are found (D-077): only the
+    student's answer boxes, each under its question label, go to the model. Otherwise the whole
+    page with its header masked is read, as for any answer sheet."""
     original = settings.data_dir / page.image_path
     sheet = db.get(AnswerSheet, page.answer_sheet_id) if page.answer_sheet_id else None
     if sheet is None or sheet.layout == "labels":
         return original, page.effective_rotation
+    if sheet.layout in ("paper", "master") and settings.paper_box_reading:
+        from app.services.box_reading import answer_boxes_image
+
+        composite = answer_boxes_image(db, page, sheet, settings)
+        if composite is not None:
+            return composite, 0
     target = settings.data_dir / "grading-pages" / f"{page.id}-{page.effective_rotation}.png"
     target.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(original) as source:
         upright = source.convert("RGB").rotate(-page.effective_rotation, expand=True)
         bottom = round(upright.height * HEADER_MM / 297)
+        tokens = {sheet.token}
+        if sheet.layout == "paper":
+            # A copy of a photocopy master carries the master's code.
+            tokens.update(
+                db.scalars(
+                    select(AnswerSheet.token).where(
+                        AnswerSheet.exam_id == sheet.exam_id, AnswerSheet.layout == "master"
+                    )
+                )
+            )
         for code in zxingcpp.read_barcodes(
             upright, formats=zxingcpp.BarcodeFormats(zxingcpp.BarcodeFormat.QRCode)
         ):
-            if parse_payload(code.text).token == sheet.token:
+            if parse_payload(code.text).token in tokens:
                 corners = code.position
                 ys = [
                     corners.top_left.y,
@@ -273,6 +293,8 @@ def grading_image(db: Session, page: Page, settings: Settings) -> tuple[Path, in
                     corners.bottom_left.y,
                     corners.bottom_right.y,
                 ]
+                if min(ys) > upright.height / 2:
+                    continue  # a question paper's second code, at the foot
                 bottom = max(bottom, round(max(ys) + (max(ys) - min(ys)) * 0.25))
         if bottom > upright.height * 0.4:
             raise ModelOutputInvalidError("header_orientation_or_crop")

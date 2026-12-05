@@ -94,6 +94,17 @@ scroll-driven animation (context bar shadow) and view transitions on navigation 
   | D, A, Shift+A, C, M | Next deduction, accept, accept all, category, comment |
   | [ ], + − F, R / Shift+R | Pages, zoom, rotate |
 
+## Question papers
+
+- The paper builder puts settings beside the real printed pages, rendered from the same PDF
+  that is printed, never an HTML imitation.
+- Pencil means a model suggestion here too: candidate-number matches waiting in the tray and
+  "Assign to ..." buttons are pencil until the teacher confirms.
+- Printed papers stay plain black on white for photocopiers: QR codes in two corners, digit
+  boxes for the candidate number, a name line and a "do not write here" strip.
+- The student portal shows the candidate number large and in monospace, with an optional
+  "I've copied my number" reminder.
+
 ## Copy
 
 - Plain words and active verbs.

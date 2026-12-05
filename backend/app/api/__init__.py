@@ -9,6 +9,7 @@ from app.api import (
     exams,
     hardware,
     health,
+    papers,
     portal,
     results,
     review,
@@ -32,6 +33,7 @@ api_router.include_router(results.router)
 api_router.include_router(hardware.router)
 
 api_router.include_router(answer_sheets.router)
+api_router.include_router(papers.router)
 
 api_router.include_router(scheme_documents.router)
 

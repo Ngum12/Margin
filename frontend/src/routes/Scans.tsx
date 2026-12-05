@@ -204,6 +204,52 @@ function PageThumb({ page, filenames }: { page: ScanPage; filenames: Map<number,
   );
 }
 
+/** When neither code on a page can be read, the code printed under the top one can be typed
+ * in to see which exam and page it is. */
+function CodeLookup() {
+  const { t } = useTranslation();
+  const [code, setCode] = useState("");
+  const [found, setFound] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  return (
+    <form
+      className="row-actions code-lookup"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        setFound(null);
+        api
+          .sheetCode(code.trim())
+          .then((sheet) => {
+            setFound(
+              sheet.page_number
+                ? t("paper.codeFound", { exam: sheet.exam_title, page: sheet.page_number })
+                : t("paper.codeFoundContinuation", { exam: sheet.exam_title }),
+            );
+          })
+          .catch(setError);
+      }}
+    >
+      <label className="inline-label">
+        {t("paper.typedCode")}
+        <input
+          value={code}
+          maxLength={40}
+          placeholder="MA1-…"
+          onChange={(e) => {
+            setCode(e.target.value);
+          }}
+        />
+      </label>
+      <button type="submit" className="button-secondary" disabled={code.trim().length < 16}>
+        {t("paper.lookUp")}
+      </button>
+      {found && <span role="status">{found}</span>}
+      <ErrorMessage error={error} />
+    </form>
+  );
+}
+
 function Tray({
   examId,
   pages,
@@ -253,6 +299,7 @@ function Tray({
         {t("scans.trayTitle", { count: pages.filter((p) => p.state === "unassigned").length })}
       </h2>
       <p className="muted">{t("scans.trayHelp")}</p>
+      <CodeLookup />
       <div className="actions tray-actions">
         <select
           aria-label={t("scans.assignTo")}
@@ -319,6 +366,28 @@ function Tray({
                 {page.detected_exam_title && ` (${page.detected_exam_title})`}
               </span>
             </p>
+            {page.state === "unassigned" && page.identification_note && (
+              <p className="muted small">{t(`paper.note.${page.identification_note}`)}</p>
+            )}
+            {page.state === "unassigned" &&
+              page.suggested_student_id != null &&
+              (() => {
+                const suggested = students.find((s) => s.student_id === page.suggested_student_id);
+                if (!suggested) return null;
+                return (
+                  <button
+                    type="button"
+                    className="button-secondary button-small pencil-suggestion"
+                    onClick={() =>
+                      void act(() => api.assignPages(examId, [page.id], suggested.student_id))
+                    }
+                  >
+                    {t("paper.assignSuggested", {
+                      name: suggested.display_name ?? suggested.code,
+                    })}
+                  </button>
+                );
+              })()}
             {page.state === "discarded" ? (
               <button
                 type="button"

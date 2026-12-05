@@ -37,12 +37,23 @@ class PointIn(ApiModel):
     alternatives: list[Alternative] = Field(default_factory=list, max_length=50)
 
 
+AnswerSpace = Literal["lines", "working", "drawing", "none"]
+# A figure uploaded for this exam (app.services.papers.save_figure): a generated file name.
+FigureName = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.png$")]
+
+
 class QuestionIn(ApiModel):
     groups: list[PointGroup] = Field(default_factory=list, max_length=50)
     label: Label
     prompt_text: LongText = ""
     max_marks: int = Field(ge=-1000, le=1000)
     points: list[PointIn] = Field(default_factory=list, max_length=200)
+    # Question paper layout (ignored by marking, except that drawing answers are the
+    # teacher's to mark).
+    section: str = Field(default="", max_length=200)
+    answer_space: AnswerSpace = "lines"
+    answer_lines: int = Field(default=6, ge=0, le=60)
+    figure: FigureName | None = None
 
 
 class MarkSchemeIn(ApiModel):

@@ -212,7 +212,9 @@ def process_upload(factory: sessionmaker[Session], settings: Settings, upload_id
         )
         owners.update(
             {
-                s.token: SheetOwner(s.exam_id, s.student_id, s.page_number, s.id)
+                s.token: SheetOwner(
+                    s.exam_id, s.student_id, s.page_number, s.id, master=s.layout == "master"
+                )
                 for s in db.scalars(
                     select(AnswerSheet).where(
                         AnswerSheet.token.in_(tokens), AnswerSheet.active.is_(True)
@@ -277,6 +279,16 @@ def process_upload(factory: sessionmaker[Session], settings: Settings, upload_id
             db.flush()
             rows[placement.index] = page
 
+        for page in rows.values():
+            if page.unassigned_reason == UnassignedReason.CANDIDATE_NUMBER:
+                jobs.enqueue(
+                    db,
+                    JobType.IDENTIFY_CANDIDATE,
+                    {"page_id": page.id},
+                    f"identify-candidate:page:{page.id}",
+                    max_attempts=settings.job_max_attempts,
+                    requeue=True,
+                )
         assigned = sum(1 for p in rows.values() if p.state == PageState.ASSIGNED)
         if assigned:
             exam = db.get(Exam, exam_id)
@@ -514,6 +526,13 @@ def assign_pages(
     position = _next_position(db, script.id)
     for page in found.pages:
         sheet = db.get(AnswerSheet, page.answer_sheet_id) if page.answer_sheet_id else None
+        if sheet and sheet.layout == "master":
+            if sheet.exam_id != found.exam.id:
+                raise ConflictError("QR belongs to another exam", code="sheets.wrong_student")
+            from app.services.papers import student_sheet
+
+            sheet = student_sheet(db, sheet, student)
+            page.answer_sheet_id = sheet.id
         if sheet:
             if sheet.exam_id != found.exam.id or (
                 sheet.student_id is not None and sheet.student_id != student.id
@@ -552,6 +571,43 @@ def assign_pages(
     return script
 
 
+def place_master_page(db: Session, page: Page, exam: Exam, student: Student) -> Script:
+    """Place a photocopied page whose candidate number and name agree (services.candidates).
+    Raises ConflictError when it cannot be placed; the page then stays in the tray."""
+    from app.services.papers import student_sheet
+
+    if not eligible_student(exam, student):
+        raise ConflictError("Not on this register", code="sheets.wrong_student")
+    if db.scalar(
+        select(ExamAbsence.id).where(
+            ExamAbsence.exam_id == exam.id, ExamAbsence.student_id == student.id
+        )
+    ):
+        raise ConflictError("Resolve absence first", code="hardware.absent_has_scan")
+    master = db.get_one(AnswerSheet, page.answer_sheet_id)
+    script = _script_for(db, exam.id, student.id)
+    if not pages_mutable(db, script):
+        raise ConflictError("Script locked", code="script.locked")
+    copy = student_sheet(db, master, student)
+    if db.scalar(
+        select(Page.id).where(
+            Page.script_id == script.id,
+            Page.position == copy.page_number,
+            Page.state == PageState.ASSIGNED,
+        )
+    ):
+        if master.spare:
+            copy.active = False
+        raise ConflictError("Page already received", code="sheets.duplicate_page")
+    page.answer_sheet_id = copy.id
+    page.state = PageState.ASSIGNED
+    page.script_id = script.id
+    page.position = copy.page_number
+    page.unassigned_reason = None
+    page_check.clear_check(exam)
+    return script
+
+
 def unassign_pages(db: Session, actor: User, exam_id: int, page_ids: list[int]) -> None:
     found = _exam_pages(db, actor, exam_id, page_ids)
     scripts: dict[int, Script] = {}
@@ -567,6 +623,16 @@ def unassign_pages(db: Session, actor: User, exam_id: int, page_ids: list[int]) 
         page.state = PageState.UNASSIGNED
         page.script_id = None
         page.position = None
+        copy = db.get(AnswerSheet, page.answer_sheet_id) if page.answer_sheet_id else None
+        if copy is not None:
+            from app.services.papers import master_for
+
+            master = master_for(db, copy)
+            if master is not None:
+                # A photocopied page: free it for any student again.
+                page.answer_sheet_id = master.id
+                if master.spare:
+                    copy.active = False
         audit.record(
             db,
             actor=actor,

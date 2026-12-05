@@ -1,0 +1,71 @@
+# Pilot guide: question papers from Margin
+
+This guide is for the first pilot. It covers one exam from building the paper to returning
+results, and what to write down so the pilot tells us what works, what does not and what to
+improve.
+
+## Before the exam
+
+1. **Students.** Add the class (Classes, or Registers). Every student gets a candidate number
+   such as `0147-3`. Print sign-in slips (Student access) or read the numbers out; students
+   copy their number into their exercise book. The last digit is a check digit, so most
+   copying mistakes are caught.
+2. **Questions.** In the exam setup, type the questions or paste them under "Original and
+   draft scheme" (choose "Question paper"). Margin splits numbered questions and parts by
+   rules first. For each question choose the answer space: lines, a working box, a drawing
+   box (you mark these yourself) or none. Add a figure if needed.
+3. **Notation.** Use the symbol bar or type: `H_2O`, `x^2`, `SO_4^{2-}`, `{a/b}`,
+   `sqrt(x+1)`, `->`, `<=>`, `\deg`, `\Delta`.
+4. **Mark scheme.** Enter it, import it, or press "Draft a mark scheme from my questions".
+   Check every point. Then mark the exam as ready.
+5. **Paper.** Open the paper panel (Sheets tab). Choose:
+   - **Photocopy master** (default): print one set, photocopy one per student, plus a few
+     continuation sheets.
+   - **Named papers**: one printed copy per student, already filled in.
+   Check the preview, then press "Issue paper" and print or download the PDF.
+
+## During the exam
+
+- Tell students to write their **candidate number and name on every page**, inside the
+  boxes, and to keep writing out of the strip at the foot of the page.
+- Long answers go on a continuation sheet, with the number, name and question written on it.
+- Collect pages in any order: Margin sorts them by the QR codes.
+
+## After the exam
+
+1. Scan all pages (copier folder or upload a PDF). Orientation and order do not matter.
+2. Margin reads the candidate number and name on each page. A page is placed automatically
+   only when the number is valid, belongs to a student in the exam and the name agrees.
+3. Open the tray for the rest. Each page shows why it is there and, when possible, a
+   suggested student: confirm with one click or choose another student. You can type the
+   code printed under a QR to find which exam and page it is.
+4. Margin reads the written answer boxes and proposes marks in pencil. You confirm every
+   mark in ink. Mark drawing questions yourself.
+5. Release results to students when you are ready.
+
+## What to record during the pilot
+
+Write these down per exam; they decide what we change next.
+
+| What | Where to see it |
+| :--- | :--- |
+| Pages placed automatically versus sent to the tray | Paper panel: "N pages placed by candidate number, M need you" |
+| Why pages went to the tray (unreadable number, check digit, name mismatch, ...) | Tray notes |
+| Pages placed with the wrong student (should be zero) | Spot-check placed pages |
+| Time spent reviewing each script | Results and Queue (active review time) |
+| Proposed marks you changed, and by how much | Review and the evaluation report |
+| Answers that ran outside their box or onto the strip | Scanned pages |
+| Problems with printing, photocopying or scanning | Notes from the exam day |
+
+## Measuring reading quality
+
+After real scripts are marked by teachers, compare the model with them overnight:
+
+```bash
+cd backend
+uv run python -m app.cli evaluate --data <folder> --backend ollama --report r.json --paper-boxes boxes.json
+```
+
+Download `boxes.json` from the paper panel ("Answer box positions"). Run once with and once
+without `--paper-boxes` to see whether box reading helps. If it does not, set
+`MARGIN_PAPER_BOX_READING=false` in `.env`.

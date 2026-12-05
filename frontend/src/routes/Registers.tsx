@@ -176,6 +176,7 @@ function Register({ classId }: { classId: number }) {
               <thead>
                 <tr>
                   <th>{t("portal.code")}</th>
+                  <th>{t("students.candidate")}</th>
                   <th>{t("students.name")}</th>
                   <th>{t("common.actions")}</th>
                 </tr>
@@ -184,6 +185,7 @@ function Register({ classId }: { classId: number }) {
                 {state.data[0].map((s) => (
                   <tr key={s.id} className={s.is_active === false ? "inactive" : undefined}>
                     <td>{s.code}</td>
+                    <td className="code">{s.candidate ?? ""}</td>
                     <td>{s.display_name}</td>
                     <td>
                       <button

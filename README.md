@@ -181,6 +181,7 @@ does not replace the frontend already being served. Startup applies migrations.
 | [Windows quick start](docs/WINDOWS_QUICKSTART.md) | Installation commands, teacher workflow, student access and backup essentials. |
 | [School hardware & home access](docs/WINDOWS_SCHOOL_SETUP.md) | Native Windows SMB, copier setup, IPP printing and optional public student HTTPS. |
 | [Installation & recovery](docs/INSTALL.md) | HTTPS, Docker alternative, startup, upgrades and a restore checklist. |
+| [Pilot guide](docs/PILOT_GUIDE.md) | Building a question paper, candidate numbers, scanning, the tray and what to record. |
 | [Blueprint implementation audit](docs/BLUEPRINT_AUDIT.md) | Delivered stages, format limitations and school acceptance checks. |
 | [Architecture & development rules](CLAUDE.md) | Application structure, permissions, review rules and engineering conventions. |
 | [Technical decisions](docs/DECISIONS.md) | Design decisions and investigated failures. |

@@ -1077,3 +1077,112 @@ textarea {
 .roster-name {
   font-weight: 650;
 }
+
+/* Question paper builder: settings beside a live preview of the printed pages. */
+.paper-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+@media (max-width: 60rem) {
+  .paper-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.paper-mode {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+}
+.paper-matching {
+  color: var(--pencil);
+  background: var(--pencil-bg);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+}
+.paper-preview {
+  min-width: 0;
+}
+.paper-pages {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-4);
+}
+.paper-pages img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  box-shadow: var(--sheet-shadow);
+}
+
+/* Per-question layout fields in the mark scheme editor. */
+.paper-layout-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--rule-faint);
+}
+.figure-chip {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.figure-chip img {
+  max-height: 4rem;
+  max-width: 8rem;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+/* Notation: a small symbol bar above the question text. */
+.notation-field {
+  display: grid;
+  gap: var(--space-1);
+}
+.symbol-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.symbol-button {
+  min-width: 2.25rem;
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
+}
+
+/* Tray: a model suggestion is pencil until the teacher accepts it. */
+.pencil-suggestion {
+  color: var(--pencil);
+  border-color: var(--pencil);
+  background: var(--pencil-bg);
+}
+.code-lookup {
+  margin-top: var(--space-3);
+}
+
+/* Student portal: the candidate number to copy once. */
+.candidate-card {
+  max-width: var(--measure);
+}
+.candidate-number {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl);
+  letter-spacing: 0.1em;
+  margin: var(--space-1) 0;
+  color: var(--ink);
+}

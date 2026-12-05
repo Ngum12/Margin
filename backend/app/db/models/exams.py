@@ -53,6 +53,8 @@ class Exam(IdMixin, TimestampMixin, Base):
     student_visibility: Mapped[str] = mapped_column(String(20), default="notes")
     auto_start_marking: Mapped[bool] = mapped_column(Boolean, default=True)
     show_scheme_to_students: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Question paper settings (app.schemas.paper.PaperSettings): mode, instructions, duration.
+    paper: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
     school_class: Mapped[SchoolClass] = relationship()
     questions: Mapped[list["Question"]] = relationship(
@@ -77,6 +79,12 @@ class Question(IdMixin, TimestampMixin, Base):
     # Integer half-mark units: 2 = one mark (D-018).
     max_half_marks: Mapped[int] = mapped_column(Integer)
     position: Mapped[int] = mapped_column(Integer)
+    # Question paper layout: where and how much the student writes.
+    section: Mapped[str] = mapped_column(String(200), default="")
+    answer_space: Mapped[str] = mapped_column(String(10), default="lines")
+    answer_lines: Mapped[int] = mapped_column(Integer, default=6)
+    # A figure printed with the question (relative to MARGIN_DATA_DIR).
+    figure_path: Mapped[str | None] = mapped_column(String(500))
 
     exam: Mapped[Exam] = relationship(back_populates="questions")
     points: Mapped[list["MarkSchemePoint"]] = relationship(

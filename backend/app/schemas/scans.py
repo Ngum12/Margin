@@ -39,6 +39,10 @@ class PageOut(ApiModel):
     detected_exam_title: str | None = None
     width: int
     height: int
+    # Photocopied question-paper pages: who the written number and name point to, and why the
+    # page still needs the teacher (services.candidates).
+    suggested_student_id: int | None = None
+    identification_note: str | None = None
 
 
 class StudentRef(ApiModel):

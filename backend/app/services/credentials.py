@@ -14,6 +14,7 @@ from app.exports import fonts
 from app.schemas.portal import CredentialIn
 from app.services import audit, student_auth
 from app.services.scan_inbox import hardware
+from app.sheets.candidate import format_number
 
 
 def issue_slips(db: Session, actor: User, data: CredentialIn, settings: Settings) -> PrintJob:
@@ -44,18 +45,27 @@ def issue_slips(db: Session, actor: User, data: CredentialIn, settings: Settings
             (680, f"Code: {student.code}"),
             (640, f"PIN: {pin}"),
             (
-                590,
+                600,
+                (
+                    "Numéro de candidat (à écrire sur chaque page d'examen) : "
+                    if french
+                    else "Candidate number (write it on every exam page): "
+                )
+                + format_number(student.candidate_number),
+            ),
+            (
+                575,
                 "Changez ce PIN à la première connexion."
                 if french
                 else "Change this PIN when you first sign in.",
             ),
             (
-                555,
+                545,
                 "Gardez ce papier privé. Déconnectez-vous après utilisation."
                 if french
                 else "Keep this slip private. Sign out after use.",
             ),
-            (520, "Adresse / Address: _________________________________"),
+            (515, "Adresse / Address: _________________________________"),
         ]:
             canvas.drawString(55, y, text)
         canvas.showPage()

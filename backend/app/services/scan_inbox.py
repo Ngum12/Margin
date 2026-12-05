@@ -34,7 +34,7 @@ from app.db.models import (
 )
 from app.errors import ConflictError, NotFoundError
 from app.pdf.runner import RenderError, render_pdf
-from app.services import audit, jobs, page_check, uploads
+from app.services import audit, jobs, page_check, papers, uploads
 from app.services.access import get_visible_exam
 from app.services.roster import eligible_student
 from app.sheets.tokens import parse_payload
@@ -246,13 +246,28 @@ def process(factory: sessionmaker[Session], settings: Settings, batch_id: int) -
                     height=image.height,
                     rotation=image.qr_rotation,
                     exam_id=sheet.exam_id,
-                    reason="spare" if sheet.student_id is None else "retired_sheet",
+                    reason=(
+                        "candidate"
+                        if sheet.layout == "master"
+                        else "spare"
+                        if sheet.student_id is None
+                        else "retired_sheet"
+                    ),
                 )
                 db.add(item)
                 db.flush()
                 exam = db.get(Exam, sheet.exam_id)
                 student = db.get(Student, sheet.student_id) if sheet.student_id else None
-                if sheet.spare and sheet.student_id is None:
+                if sheet.layout == "master":
+                    # A photocopied page: the written candidate number says whose it is.
+                    jobs.enqueue(
+                        db,
+                        JobType.IDENTIFY_CANDIDATE,
+                        {"intake_page_id": item.id},
+                        f"identify-candidate:intake:{item.id}",
+                        max_attempts=settings.job_max_attempts,
+                    )
+                elif sheet.spare and sheet.student_id is None:
                     jobs.enqueue(
                         db,
                         JobType.IDENTIFY_SPARE,
@@ -355,6 +370,13 @@ def assign(
     if item.page_id or item.discarded or exam.status == ExamStatus.DRAFT:
         raise ConflictError("Page cannot be assigned", code="page.already_assigned")
     sheet = db.get(AnswerSheet, item.answer_sheet_id) if item.answer_sheet_id else None
+    if sheet is not None and sheet.layout == "master":
+        if sheet.exam_id != exam.id:
+            raise ConflictError(
+                "QR belongs to another student or exam", code="sheets.wrong_student"
+            )
+        sheet = papers.student_sheet(db, sheet, student)
+        item.answer_sheet_id = sheet.id
     if sheet is None and page_number is not None:
         sheet = db.scalar(
             select(AnswerSheet)
@@ -426,6 +448,27 @@ def assign(
         action="assign",
         new_value={"exam_id": exam.id, "student_id": student.id},
     )
+
+
+def place_master(db: Session, item: IntakePage, exam: Exam, student: Student) -> Page:
+    """Place a photocopied page whose candidate number and name agree (services.candidates).
+    Raises ConflictError (duplicate page, absent student, locked script); the page then stays
+    in the tray with its suggestion."""
+    batch = db.get_one(ScanBatch, item.batch_id)
+    master = db.get_one(AnswerSheet, item.answer_sheet_id)
+    if not eligible_student(exam, student):
+        raise ConflictError("Not on this register", code="sheets.wrong_student")
+    copy = papers.student_sheet(db, master, student)
+    item.answer_sheet_id = copy.id
+    try:
+        page = attach(db, batch, item, exam, student)
+    except ConflictError:
+        item.answer_sheet_id = master.id
+        if master.spare:
+            copy.active = False  # a continuation page that was not placed expects nothing
+        raise
+    item.reason = None
+    return page
 
 
 class InboxPoller:

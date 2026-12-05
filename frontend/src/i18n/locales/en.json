@@ -12,7 +12,8 @@
     "cancel": "Cancel",
     "close": "Close",
     "yes": "Yes",
-    "remove": "Remove"
+    "remove": "Remove",
+    "retry": "Try again"
   },
   "language": {
     "label": "Language",
@@ -177,7 +178,8 @@
     "namesHint": "Leave empty to add students by code only.",
     "countLabel": "Or number of students",
     "countHint": "Used only when no names are entered.",
-    "create": "Add students"
+    "create": "Add students",
+    "candidate": "Candidate number"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -319,6 +321,15 @@
       "invalid": "Could not read this register. Use an XLSX/CSV name column or edit the preview manually.",
       "duplicate_code": "A student code appears more than once.",
       "order": "Include each active student exactly once."
+    },
+    "paper": {
+      "locked": "This exam is completed; its paper cannot change.",
+      "mode_locked": "Pages were already scanned, so the paper type cannot change.",
+      "pages_locked": "Pages were already scanned, so the paper cannot be issued again.",
+      "no_questions": "Add questions before issuing the paper.",
+      "not_issued": "Issue the paper first.",
+      "changed": "The questions changed after the paper was issued. Issue it again.",
+      "figure_invalid": "Use a PNG or JPEG picture under the size limit."
     }
   },
   "issues": {
@@ -444,7 +455,8 @@
       "returned_by_teacher": "Returned to the tray by a teacher.",
       "absent_student": "A scan arrived for an absent student. Check the attendance record.",
       "spare_sheet": "Unassigned spare sheet: confirm the student and page number.",
-      "script_locked": "This script is already being marked. Reopen its intake before changing pages."
+      "script_locked": "This script is already being marked. Reopen its intake before changing pages.",
+      "candidate_number": "Question paper page: waiting for the candidate number to be read."
     },
     "pageFlag": {
       "no_answer_pages": "Check: only a cover sheet, no answer pages.",
@@ -835,7 +847,8 @@
       "absent": "A scan arrived for an absent student. Check the attendance record.",
       "spare": "Unassigned spare sheet: confirm the student and page number.",
       "retired_sheet": "This sheet was superseded. Check the issued page count.",
-      "duplicate_page": "This numbered page is already received. Check and discard duplicates."
+      "duplicate_page": "This numbered page is already received. Check and discard duplicates.",
+      "candidate": "Question paper page: waiting for the candidate number to be read."
     },
     "selectStudents": "Choose students",
     "printSelected": "Print selected",
@@ -909,7 +922,10 @@
       "ready": "Ready to compare",
       "manual": "Manual review needed",
       "succeeded": "Finished"
-    }
+    },
+    "draft": "Draft a mark scheme from my questions",
+    "draftHelp": "The local model suggests marking points for the questions you saved. Check and edit every point before confirming.",
+    "draftLabel": "Drafted scheme"
   },
   "automaticMarking": {
     "enabled": "Start marking when scans arrive",
@@ -1044,7 +1060,11 @@
     "average": "Class average: {{marks}}",
     "pointOnPage": "Tap the place on your page (optional)",
     "examNumber": "Exam {{number}}",
-    "training_consent": "Allow local learning from individually consented corrections"
+    "training_consent": "Allow local learning from individually consented corrections",
+    "candidateTitle": "Your candidate number",
+    "candidateHelp": "Write this number and your name in the boxes at the top of every exam page. Copy it into your exercise book now.",
+    "candidateAcknowledge": "I've copied my number",
+    "candidateCopied": "You have copied your number. Keep it safe."
   },
   "register": {
     "title": "Class registers",
@@ -1077,5 +1097,106 @@
       "succeeded": "Preparing preview"
     },
     "retry": "Retry"
+  },
+  "paper": {
+    "title": "Question paper",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
+    "issuedAs": {
+      "master": "issued as a photocopy master",
+      "named": "issued as named papers"
+    },
+    "help": "Build the paper students write on. Each page has QR codes, so scans find their exam and page.",
+    "mode": "Paper type",
+    "modes": {
+      "master": "Photocopy master",
+      "masterHelp": "Print once and photocopy. Students write their candidate number and name on every page; Margin reads them and places the pages.",
+      "named": "Named papers",
+      "namedHelp": "One printed copy per student with the name and candidate number already filled in."
+    },
+    "heading": "Heading",
+    "headingHint": "For example: Form 5 mock examination",
+    "instructions": "Instructions to candidates",
+    "duration": "Time allowed (minutes)",
+    "continuation": "Continuation sheets",
+    "showMarks": "Show marks beside each question",
+    "save": "Save paper settings",
+    "saved": "Paper settings saved.",
+    "previewPdf": "Open preview PDF",
+    "issueTitle": "Issue the paper",
+    "issueNeedsReady": "Mark the exam as ready before issuing the paper.",
+    "editQuestions": "Edit questions",
+    "issueHelp": {
+      "master": "Issuing fixes the pages. Print the master, photocopy one set per student plus a few continuation sheets.",
+      "named": "Issuing fixes the pages and prints one copy per student on the register."
+    },
+    "saveFirst": "Save your changes before issuing.",
+    "issue": "Issue paper",
+    "reissue": "Issue again",
+    "issued": "Paper issued.",
+    "download": "Download PDF",
+    "print": "Send to printer",
+    "sentToPrinter": "Sent to the printer.",
+    "matching": "{{matched}} pages placed by candidate number, {{needYou}} need you.",
+    "openTray": "Open the tray",
+    "boxesFile": "Answer box positions (for evaluation)",
+    "previewLabel": "Paper preview",
+    "previewNote": "Preview only: QR codes appear once the paper is issued.",
+    "refresh": "Refresh preview",
+    "previewPage": "Page {{number}}",
+    "otherWays": "Other answer sheets",
+    "section": "Section",
+    "sectionHint": "Starts a new section heading, for example Section B",
+    "answerSpace": "Answer space",
+    "space": {
+      "lines": "Ruled lines",
+      "working": "Working box",
+      "drawing": "Drawing box (teacher marks)",
+      "none": "No space"
+    },
+    "answerLines": "Lines",
+    "figure": "Figure",
+    "figureAlt": "Figure for this question",
+    "removeFigure": "Remove figure",
+    "drawingTeacher": "Drawings are not read by the model. You mark them yourself in review.",
+    "symbols": {
+      "label": "Symbols",
+      "subscript": "Subscript",
+      "superscript": "Superscript",
+      "fraction": "Fraction",
+      "root": "Square root",
+      "arrow": "Reaction arrow",
+      "equilibrium": "Equilibrium arrow",
+      "degree": "Degree",
+      "times": "Times",
+      "divide": "Divide",
+      "plusMinus": "Plus or minus",
+      "lessEqual": "Less than or equal",
+      "greaterEqual": "Greater than or equal",
+      "delta": "Delta",
+      "pi": "Pi",
+      "theta": "Theta",
+      "mu": "Mu"
+    },
+    "note": {
+      "matched": "Matched by candidate number and name.",
+      "empty": "No candidate number written.",
+      "malformed": "Candidate number could not be read clearly.",
+      "bad_check": "Candidate number fails its check digit: probably a misread or a mistake.",
+      "unknown_number": "No student in this exam has this candidate number.",
+      "name_mismatch": "The name does not match the student with this number.",
+      "name_unclear": "The number is valid but the name could not be confirmed.",
+      "unreadable": "The number and name could not be read.",
+      "duplicate_page": "This student already has this page.",
+      "absent_has_scan": "This student is marked absent.",
+      "locked": "This student's script is already being marked.",
+      "wrong_student": "This student is not on the exam register.",
+      "sheets_need_ready": "The exam is not ready for scans."
+    },
+    "assignSuggested": "Assign to {{name}}",
+    "typedCode": "Code under the QR",
+    "lookUp": "Look up",
+    "codeFound": "{{exam}}, page {{page}}",
+    "codeFoundContinuation": "{{exam}}, continuation sheet"
   }
 }

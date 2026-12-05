@@ -12,6 +12,7 @@ interface Intake {
     reason: string;
     exam_id: number | null;
     suggested_student_id?: number | null;
+    identification_note?: string | null;
     answer_sheet_id?: number | null;
   }[];
   quarantine: { id: number; error_code: string }[];
@@ -112,6 +113,7 @@ function MatchPage({ page, reload }: { page: Intake["pages"][number]; reload: ()
         {t("hardware.openPage", { page: page.page })}
       </a>
       <p>{t(`hardware.reason.${page.reason}`)}</p>
+      {page.identification_note && <p>{t(`paper.note.${page.identification_note}`)}</p>}
       {page.suggested_student_id && <p>{t("answerSheets.verifySuggestion")}</p>}
       {
         <label>

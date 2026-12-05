@@ -98,6 +98,11 @@ function Roster({ classId }: { classId: number }) {
           <li key={s.id}>
             <span className="roster-name">{s.display_name ?? s.code}</span>
             <span className="code">{s.code}</span>
+            {s.candidate && (
+              <span className="code" title={t("students.candidate")}>
+                {s.candidate}
+              </span>
+            )}
             <button
               className="button-secondary"
               disabled={busy}

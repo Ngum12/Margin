@@ -22,6 +22,8 @@ class JobType(StrEnum):
     # Phase 5: files built in the background.
     EXPORT_PDFS = "export_pdfs"
     EXPORT_DATASET = "export_dataset"
+    # Question papers: read the candidate number written on a photocopied page.
+    IDENTIFY_CANDIDATE = "identify_candidate"
 
 
 class JobStatus(StrEnum):

@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 
 import { RuleEditor, GroupEditor } from "./RuleEditor";
+import { NotationTextarea } from "../paper/NotationTextarea";
+import { QuestionLayoutFields } from "../paper/QuestionLayoutFields";
 import type { Issue } from "../api/types";
 import { issueMessage } from "../components/errors";
 import { Icon } from "../components/Icon";
@@ -9,6 +11,7 @@ import { emptyPoint, emptyQuestion, issuesFor, parseWholeNumber } from "./markSc
 import type { DraftPoint, DraftQuestion } from "./markScheme";
 
 interface Props {
+  examId?: number;
   questions: DraftQuestion[];
   issues: Issue[];
   onChange: (questions: DraftQuestion[]) => void;
@@ -23,7 +26,7 @@ function move<T>(items: T[], from: number, to: number): T[] {
 
 /** The mark scheme laid out like a printed one (question, points, marks on the right), with
  * every line editable where it stands. */
-export function MarkSchemeEditor({ questions, issues, onChange }: Props) {
+export function MarkSchemeEditor({ examId, questions, issues, onChange }: Props) {
   const { t } = useTranslation();
 
   function updateQuestion(index: number, patch: Partial<DraftQuestion>) {
@@ -63,12 +66,13 @@ export function MarkSchemeEditor({ questions, issues, onChange }: Props) {
                   />
                 </Field>
                 <Field label={t("editor.prompt")} hint={t("common.optional")}>
-                  <textarea
+                  <NotationTextarea
                     className="in-place"
                     rows={2}
+                    label={t("editor.prompt")}
                     value={question.prompt_text}
-                    onChange={(e) => {
-                      updateQuestion(qi, { prompt_text: e.target.value });
+                    onChange={(prompt_text) => {
+                      updateQuestion(qi, { prompt_text });
                     }}
                   />
                 </Field>
@@ -83,6 +87,15 @@ export function MarkSchemeEditor({ questions, issues, onChange }: Props) {
                   />
                 </Field>
               </div>
+              {examId !== undefined && (
+                <QuestionLayoutFields
+                  examId={examId}
+                  layout={question.layout}
+                  onChange={(layout) => {
+                    updateQuestion(qi, { layout });
+                  }}
+                />
+              )}
 
               <GroupEditor
                 groups={question.groups ?? []}
