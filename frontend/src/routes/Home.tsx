@@ -41,37 +41,45 @@ export default function Home() {
     month: "long",
   }).format(new Date());
 
+  const openRemarks =
+    remarkState.status === "ready"
+      ? remarkState.data.filter((r) => r.status !== "answered").length
+      : null;
+
   return (
     <section className="dashboard">
       <ScanInbox />
-      <header className="page-header">
-        <div>
-          <p className="eyebrow dashboard-date">{today}</p>
+      <header className="desk-header">
+        <div className="desk-title">
+          <p className="desk-date">
+            <time dateTime={new Date().toISOString().slice(0, 10)}>{today}</time>
+          </p>
           <h1>{t("home.title")}</h1>
-          <p className="page-lede">{t("studio.deskIntro")}</p>
         </div>
-        <Link className="button button-secondary" to="/registers">
-          {t("register.title")}
-        </Link>
-        <Link className="button button-secondary" to="/student-access">
-          {t("portal.access")}
-        </Link>
-        <Link className="button button-secondary" to="/remarks">
-          {t("portal.remarks")}{" "}
-          {remarkState.status === "ready" && (
-            <span className="badge">
-              {remarkState.data.filter((r) => r.status !== "answered").length}
-            </span>
-          )}
-        </Link>
-        <Link className="button button-secondary" to="/capture">
-          {t("capture.title")}
-        </Link>
-        <Link className="button" to="/exams/new">
+        <Link className="button" to="/exams/new" viewTransition>
           <Icon name="plus" />
           {t("home.newExam")}
         </Link>
       </header>
+      <nav className="desk-tools" aria-label={t("studio.tools")}>
+        <Link to="/registers">
+          <Icon name="classes" size={17} />
+          {t("register.title")}
+        </Link>
+        <Link to="/student-access">
+          <Icon name="school" size={17} />
+          {t("portal.access")}
+        </Link>
+        <Link to="/remarks">
+          <Icon name="pen" size={17} />
+          {t("portal.remarks")}
+          {openRemarks !== null && <span className="badge">{openRemarks}</span>}
+        </Link>
+        <Link to="/capture">
+          <Icon name="upload" size={17} />
+          {t("capture.title")}
+        </Link>
+      </nav>
       {state.status === "loading" && <Loading />}
       {state.status === "error" && <ErrorMessage error={state.error} />}
       {state.status === "ready" && (
@@ -79,11 +87,8 @@ export default function Home() {
           <WorkList exams={state.data} />
           <section className="panel exam-ledger" aria-labelledby="exams-heading">
             <div className="panel-header">
-              <div>
-                <p className="eyebrow">{t("studio.collection")}</p>
-                <h2 id="exams-heading">{t("home.examsTitle")}</h2>
-              </div>
-              <span className="ledger-count">{String(state.data.length).padStart(2, "0")}</span>
+              <h2 id="exams-heading">{t("home.examsTitle")}</h2>
+              <span className="ledger-count">{state.data.length}</span>
             </div>
             {state.data.length === 0 ? (
               <p className="empty-state">{t("home.empty")}</p>
@@ -102,6 +107,7 @@ export default function Home() {
                       <th scope="col">{t("exam.subject")}</th>
                       <th scope="col">{t("exam.date")}</th>
                       <th scope="col">{t("exam.status")}</th>
+                      <th scope="col">{t("studio.progress")}</th>
                       <th scope="col" className="num">
                         {t("home.totalMarks")}
                       </th>
@@ -120,7 +126,11 @@ export default function Home() {
                     {state.data.map((exam) => (
                       <tr key={exam.id}>
                         <td>
-                          <Link className="strong-link" to={`/exams/${String(exam.id)}`}>
+                          <Link
+                            className="strong-link"
+                            to={`/exams/${String(exam.id)}`}
+                            viewTransition
+                          >
                             {exam.title}
                           </Link>
                         </td>
@@ -130,10 +140,13 @@ export default function Home() {
                         <td>
                           <StatusBadge status={exam.status} />
                         </td>
+                        <td>
+                          <Progress exam={exam} />
+                        </td>
                         <td className="num">{exam.total_marks}</td>
                         <td className="num">{exam.scripts.waiting}</td>
-                        <td className="num">{exam.scripts.ai_marked}</td>
-                        <td className="num">{exam.scripts.confirmed}</td>
+                        <td className="num count-pencil">{exam.scripts.ai_marked}</td>
+                        <td className="num count-confirmed">{exam.scripts.confirmed}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -144,6 +157,33 @@ export default function Home() {
         </>
       )}
     </section>
+  );
+}
+
+/** A tally strip of the class pile: confirmed in ink, AI-marked in pencil, the rest waiting. */
+function Progress({ exam }: { exam: ExamSummary }) {
+  const { t } = useTranslation();
+  const total = scriptCount(exam);
+  const share = (n: number) => (total === 0 ? 0 : (n / total) * 100);
+  return (
+    <span
+      className="tally"
+      role="img"
+      aria-label={t("studio.progressLabel", {
+        confirmed: exam.scripts.confirmed,
+        marked: exam.scripts.ai_marked,
+        waiting: exam.scripts.waiting,
+      })}
+    >
+      <span
+        className="tally-confirmed"
+        style={{ inlineSize: `${String(share(exam.scripts.confirmed))}%` }}
+      />
+      <span
+        className="tally-pencil"
+        style={{ inlineSize: `${String(share(exam.scripts.ai_marked))}%` }}
+      />
+    </span>
   );
 }
 
@@ -217,10 +257,12 @@ function WorkItem({
   done?: boolean;
 }) {
   return (
-    <li className={count > 0 && !done ? "work-item work-item-active" : "work-item"}>
+    <li
+      className={count > 0 && !done ? "work-item work-item-active" : "work-item"}
+      data-stage={step === 1 ? "scan" : step === 2 ? "pencil" : "ink"}
+    >
       <div className="work-step" aria-hidden="true">
-        <span>0{step}</span>
-        <Icon name={step === 1 ? "upload" : step === 2 ? "queue" : "check"} size={20} />
+        <Icon name={step === 1 ? "upload" : step === 2 ? "pen" : "check"} size={18} />
       </div>
       <div className="work-body">
         <p className="work-count">
@@ -232,7 +274,7 @@ function WorkItem({
           <ul className="work-links">
             {items.map((item) => (
               <li key={item.key}>
-                <Link to={item.to}>
+                <Link to={item.to} viewTransition>
                   <span className="work-link-label">{item.label}</span>
                   <span className="work-link-detail">{item.detail}</span>
                   <Icon name="next" size={16} />

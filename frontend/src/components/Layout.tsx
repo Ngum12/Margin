@@ -49,7 +49,7 @@ function Shell({ children }: { children: ReactNode }) {
         {t("nav.skip")}
       </a>
       <header className="studio-header">
-        <Link to="/" className="studio-brand" aria-label={t("app.title")}>
+        <Link to="/" className="studio-brand" aria-label={t("app.title")} viewTransition>
           <Brand />
         </Link>
         <nav className="studio-navigation" aria-label={t("nav.label")}>
@@ -93,6 +93,7 @@ function WorkspaceLink({
       <NavLink
         to={to}
         end
+        viewTransition
         title={label}
         className={({ isActive }) =>
           (active ?? isActive) ? "studio-nav-link active" : "studio-nav-link"

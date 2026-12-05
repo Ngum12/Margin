@@ -13,7 +13,7 @@ Scan the scripts. Review the evidence. Return the feedback.
 
 </div>
 
-![Margin sign-in: an ink-and-paper workspace with an animated marking preview](docs/images/sign-in.png)
+![Margin sign-in: an exam cover sheet that explains scan, pencil and ink beside the sign-in form](docs/images/sign-in.png)
 
 ## Built around the school day
 
@@ -37,7 +37,7 @@ is unavailable. Original scripts remain the source of truth.
 Scan arrivals, review work and remark requests sit alongside the class registers
 and exam list, so teachers can move directly to the next task.
 
-![Current Margin dashboard with horizontal navigation, scan inbox and exam overview](docs/images/dashboard.png)
+![Margin dashboard: navigation in the margin, the three stages of the pile and the exam mark book](docs/images/dashboard.png)
 
 ### The answer and the reasoning, side by side
 
@@ -63,8 +63,7 @@ requests keep the discussion attached to the answer.
 
 *These are captures of the running application with fictional school data and mock
 AI. Mock-model notices are intentionally visible; the screenshots demonstrate the
-workflow, not handwriting-recognition accuracy. The sign-in animation is an
-illustration of marking, not live processing.*
+workflow, not handwriting-recognition accuracy.*
 
 ## What schools can do
 

@@ -1,4 +1,4 @@
-/* Functional component layouts. Editorial presentation is in styles/studio.css;
+/* Functional component layouts. The identity (shell, sign-in, dashboard) is in styles/studio.css;
  * palette and typography are centralized in styles/tokens.css (docs/DESIGN.md). */
 @import "./styles/tokens.css";
 
@@ -2246,7 +2246,7 @@ ol.points {
 
 .proposal-ai {
   font-weight: 650;
-  color: var(--ink);
+  color: var(--pencil);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2340,8 +2340,13 @@ ol.points {
   line-height: 1;
 }
 
+/* Proposed, not yet decided: graphite pencil, never the red pen (docs/DESIGN.md). */
 .pen-sign-pending {
-  opacity: 0.45;
+  color: var(--pencil);
+}
+
+.red-pen .pen-pencil {
+  color: var(--pencil);
 }
 
 .question-comment {

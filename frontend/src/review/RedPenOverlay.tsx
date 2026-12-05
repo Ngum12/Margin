@@ -60,12 +60,13 @@ export function PageOverlay({
         {marks && marks.length > 0 && (
           <g data-testid="red-pen">
             {marks.map((mark, index) => (
-              <RedPenShape
+              // Undecided AI proposals are drawn in pencil; the teacher's decisions in red pen.
+              <g
                 key={`${mark.kind}-${String(index)}`}
-                mark={mark}
-                w={uprightW}
-                h={uprightH}
-              />
+                className={mark.pending ? "pen-pencil" : undefined}
+              >
+                <RedPenShape mark={mark} w={uprightW} h={uprightH} />
+              </g>
             ))}
           </g>
         )}
@@ -78,7 +79,7 @@ function RedPenShape({ mark, w, h }: { mark: RedPenMark; w: number; h: number })
   const x = mark.x * w;
   const y = mark.y * h;
   const s = mark.size * h;
-  const opacity = mark.pending ? 0.4 : 1;
+  const opacity = mark.pending ? 0.85 : 1;
   const stroke = {
     stroke: "currentColor",
     strokeWidth: Math.max(2, s * 0.085),

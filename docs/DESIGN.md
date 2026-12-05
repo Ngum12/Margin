@@ -1,70 +1,77 @@
-# Design: Margin editorial studio
+# Design: the exercise book
 
-Margin feels like a carefully composed academic publication and a teacher’s working desk.
-Its identity comes from warm paper, aubergine ink, generous literary headings, a restrained
-citron accent and the red pen. Decision D-067 supersedes the sidebar and motion restrictions
-of D-064, following the owner’s request for a distinctive, animated product experience.
+Margin looks like the thing it works on: a teacher's marking desk and a pupil's exercise
+book. The identity is not decoration; each element tells the teacher what Margin does.
+Decision D-076 replaces the editorial studio of D-067.
+
+## Three rules
+
+1. **The margin holds the navigation.** On large screens the navigation sits in a left
+   margin column, divided from the work by the red double margin line of an exercise book.
+   On narrow screens the margin folds to the top of the page.
+2. **Pencil is the AI; ink is the teacher.** Everything the AI proposed and nobody has
+   decided yet is graphite pencil (`--pencil`): proposed red-pen marks on the page, the
+   AI's proposal in the checklist, the "AI marked" counts and stage. Marks a teacher has
+   decided are the red pen; scripts a teacher confirmed are confirmed green. A teacher
+   reads the state of a script from its colour alone, and the words always say it too.
+3. **Paper is ruled.** Blue hairline rules (`--rule`), white sheets on a pale desk, small
+   square corners, tabular numbers. No gradients, glows or floating cards.
 
 ## Visual system
 
-- **Palette:** aubergine `--ink` (#302833), warm `--paper` (#F4F1E9), ivory `--surface`
-  (#FFFEFA) and citron `--accent` (#D9E5A2). Muted plum and warm grey define secondary surfaces.
-  Colours are centralized in `frontend/src/styles/tokens.css`.
-- **Meaning:** marking red stays exclusive to marks, annotations and the paper margin.
-  Confirmed green means teacher confirmation. Citron draws attention to assisted work; it
-  never means a mark has been confirmed. Errors and warnings retain distinct labelled states.
-- **Typography:** bundled Literata provides the wordmark and editorial headings; bundled
-  Atkinson Hyperlegible Next handles controls and reading; Caveat represents handwriting in
-  the illustrative script and red-pen feedback. Small uppercase labels organize secondary
-  metadata. Core form text stays readable. No remote fonts or assets.
-- **Depth:** paper layers and small annotation cards cast soft shadows in the sign-in
-  demonstration. Working surfaces remain flat, with fine warm rules and restrained corners.
+- **Palette** (`frontend/src/styles/tokens.css`): blue-black ink `--ink`, white sheet
+  `--surface` on a pale desk `--paper`, blue rules, ballpoint-blue links, graphite pencil,
+  buff `--accent` for exam folders, marking red, confirmed green. Problems keep their own
+  danger and warning colours, never the marking red.
+- **Meaning:** marking red only for marks, annotations and margin lines. Confirmed green
+  only for teacher confirmation. Pencil only for undecided AI output.
+- **Typography:** one bundled family, Atkinson Hyperlegible Next, at many weights; heavy
+  weights for titles, tabular figures for every number. Its slashed zero is kept on purpose:
+  a mark of 0 is never mistaken for the letter O. Caveat is the hand: red pen and pencil
+  marks only. No remote fonts or assets.
 - **Contrast:** `src/styles/tokens.test.ts` checks text/background pairs at 4.5:1 and control
-  borders/focus at 3:1, including the citron and plum surfaces. Colour always has a word,
-  icon, border or position alongside it.
+  borders/focus at 3:1. Colour always has a word, icon, border or position alongside it.
+- **Brand:** the mark is a ruled sheet with a red margin line and a tick in the margin
+  (`src/components/Brand.tsx`), set beside the word "Margin".
 
-## Sign-in experience
+## Sign-in: the cover sheet
 
-A split composition pairs a dark editorial story with a quiet ivory form. An original
-open-book/margin monogram accompanies the Margin wordmark. The story is “Less marking.
-More possibility.” The form keeps the existing sign-in behavior and administrator guidance.
-
-The animated document is explicitly labelled as an illustration. It moves through Scan,
-Read, Propose and Review, showing a scanning line, selected evidence, proposed ticks and a
-teacher’s annotation. It contains only synthetic copy, never real student data, and does not
-claim that an actual job is running. Stage buttons are keyboard accessible; selecting a stage
-pauses playback. Pause/play controls stop automatic changes. Reduced-motion preferences
-stop automatic progression and CSS animation while preserving manual exploration.
-
-On phones, the sign-in form comes first and the illustrative story follows. On larger
-screens, both sit beside one another. English and French have identical translation coverage.
+The sign-in page is a single exam cover sheet on the desk. Its left half is the sheet's
+margin and explains the product in three lines: scan the pile, Margin pencils in a mark,
+you confirm in ink. A key shows the pencil "2/3" and the circled red "3/3". The right half
+is the form. The footer states where the data lives. On phones the form comes first.
+There is no animation beyond the sheet settling once when it appears.
 
 ## Workspace and dashboard
 
-- A horizontal workspace bar places Exams, Marking queue, administrator-only Classes and
-  Settings in a compact navigation group, with the wordmark and school identity at its edges.
-- A quiet context strip holds breadcrumbs, language, identity and sign-out. Keyboard users
-  retain a skip link and clear focus states. Narrow screens wrap navigation without hiding
-  feature labels or relying on hover.
-- The dashboard opens with a large editorial heading and the date. Three work trays hold
-  real counts and links for scans, review and confirmed scripts. The dark middle tray gives
-  teacher review visual priority. No invented activity, progress or statistics.
-- The exam collection remains a semantic table with real class, subject, status and counts;
-  it scrolls horizontally on narrow screens. Page titles and shared controls inherit the
-  same palette and typography across setup, scanning, review, results and administration.
-- Exam workflow tabs remain in the order of the work, with their states in words.
-- `styles.css` supplies functional component layouts; `styles/studio.css` supplies the
-  editorial shell and responsive presentation. The latter is imported after the base styles.
+- The margin column holds the wordmark, Exams, Marking queue, administrator-only Classes and
+  Settings, and the school name at its foot. A slim context bar on the sheet holds
+  breadcrumbs, language, identity and sign-out; it gains a shadow when the page scrolls.
+- The dashboard heading is the date and "Today's marking", ruled off in ink like a page
+  heading. Secondary tools are one line of text links beneath it.
+- The three stages of the work (waiting for scans, pencil-marked by AI, confirmed) form one
+  joined strip with arrows between them, in the order the pile moves. Real counts only.
+- The exam ledger is a mark book: ruled rows, a red margin after the title column, and a
+  tally strip per exam (green confirmed, hatched pencil for AI-marked, paper for waiting)
+  beside the exact counts.
+
+## Platform features (no libraries)
+
+Native browser features only, all supported by the school's Edge: container queries
+(dashboard stages), `:has()`, `color-mix()`, `text-wrap: balance | pretty`,
+`field-sizing: content` (text areas), `@starting-style` (the cover sheet's entrance),
+scroll-driven animation (context bar shadow) and view transitions on navigation links
+(react-router `viewTransition`). Reduced-motion preferences turn all motion off.
 
 ## The marking desk (review)
 
-- **Top bar:** the student's name (Literata), the script's position ("Script 3 of 28"), the
+- **Top bar:** the student's name, the script's position ("Script 3 of 28"), the
   total so far, the points decided, previous/next, the shortcuts, "Re-run AI marking" and
   "Confirm marks".
 - **Left (about 60 %): the page.** The scan is shown large on a plain surface, with zoom, pan and
   rotation. A thin marking-red margin line runs down its left edge. The selected point's evidence
   lines appear as rule-blue bands, positioned from the red-pen layout. The AI's proposed marks are
-  written in red Caveat in the margin; proposals not yet decided are lighter.
+  written in pencil (graphite Caveat) until the teacher decides them; decided marks are red.
 - **Right (about 40 %): the checklist** for the current question. Each point shows:
   - ✓, ✗ or a fraction;
   - the AI's proposal, its reason (category and confidence) and the evidence line numbers

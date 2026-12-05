@@ -64,7 +64,7 @@ Browser (React/TS, Vite build) --> FastAPI app (backend/app) --> SQLite (WAL) vi
 - **Deployment (D-065, D-066):** `docs/INSTALL.md`; Caddy HTTPS (`deploy/Caddyfile`); Docker images pinned exactly (`Dockerfile`, `docker-compose.yml`). After a backend dependency change, regenerate `backend/requirements.lock.txt` with `uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.lock.txt` (a test checks it matches `uv.lock`).
 - **Third-party notices:** after any dependency change run `cd backend && uv run python ../scripts/third_party_notices.py`; the check suite verifies it.
 - Request DB transactions commit before the response is sent (`Depends(..., scope="function")`, D-021).
-- Frontend: React + TypeScript strict, plain CSS, same-origin `fetch` only (`src/api/client.ts`). **Design system "Marking desk": `docs/DESIGN.md`.** Every colour, size and radius is a token in `src/styles/tokens.css` (contrast checked by `tokens.test.ts`); marking red only for marks, confirmed green only for teacher confirmation. Fonts and icons are bundled files listed in `src/assets/assets.json`.
+- Frontend: React + TypeScript strict, plain CSS, same-origin `fetch` only (`src/api/client.ts`). **Design system "Exercise book": `docs/DESIGN.md`** (pencil = AI, ink = teacher). Every colour, size and radius is a token in `src/styles/tokens.css` (contrast checked by `tokens.test.ts`); marking red only for marks, confirmed green only for teacher confirmation. Fonts and icons are bundled files listed in `src/assets/assets.json`.
 
 ## Commands
 Run from the repository root. Requires `uv` and Node/npm. Python 3.12 is uv-managed (`uv python install 3.12`).

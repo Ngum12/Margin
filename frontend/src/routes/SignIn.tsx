@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 
 import { useAuth } from "../auth/useAuth";
-import { MarkingPreview } from "../components/MarkingPreview";
+import { Brand } from "../components/Brand";
 import { Icon } from "../components/Icon";
 import { ErrorMessage, Field } from "../components/ui";
 
@@ -37,88 +37,96 @@ export default function SignIn() {
   }
 
   return (
-    <div className="signin-experience">
-      <Link to="/student" className="student-entry">
-        {t("portal.signin")}
-      </Link>
-      <section className="signin-story" aria-labelledby="story-title">
-        <div className="story-intro">
-          <p className="eyebrow story-eyebrow">
-            <span />
-            {t("studio.forTeachers")}
-          </p>
-          <h2 id="story-title">
-            {t("studio.heroLine1")}
-            <br />
-            <em>{t("studio.heroLine2")}</em>
-          </h2>
-          <p className="story-description">{t("studio.heroDescription")}</p>
+    <div className="signin-desk">
+      <article className="cover-sheet">
+        <header className="cover-head">
+          <Brand />
+          <p className="cover-kind">{t("studio.staffSignIn")}</p>
+        </header>
+        <div className="cover-body">
+          <section className="cover-margin" aria-labelledby="how-title">
+            <p className="cover-tagline">{t("studio.tagline")}</p>
+            <h2 id="how-title" className="cover-how">
+              {t("studio.howTitle")}
+            </h2>
+            <ol className="cover-steps">
+              <li>
+                <span className="cover-step-mark" aria-hidden="true">
+                  <Icon name="upload" size={18} />
+                </span>
+                <span>{t("studio.step1")}</span>
+              </li>
+              <li>
+                <span className="cover-step-mark pencil-mark" aria-hidden="true">
+                  2/3
+                </span>
+                <span>{t("studio.step2")}</span>
+              </li>
+              <li>
+                <span className="cover-step-mark pen-mark" aria-hidden="true">
+                  3/3
+                </span>
+                <span>{t("studio.step3")}</span>
+              </li>
+            </ol>
+            <dl className="cover-key">
+              <div>
+                <dt className="pencil-mark">2/3</dt>
+                <dd>{t("studio.pencilLabel")}</dd>
+              </div>
+              <div>
+                <dt className="pen-mark">3/3</dt>
+                <dd>{t("studio.inkLabel")}</dd>
+              </div>
+            </dl>
+          </section>
+          <section className="cover-form" aria-labelledby="signin-title">
+            <h1 id="signin-title">{t("signIn.title")}</h1>
+            <p className="signin-intro">{t("signIn.intro")}</p>
+            <form onSubmit={(e) => void submit(e)} className="form">
+              <Field label={t("signIn.username")}>
+                <input
+                  name="username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  required
+                  value={username}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                  }}
+                />
+              </Field>
+              <Field label={t("signIn.password")}>
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                  }}
+                />
+              </Field>
+              <ErrorMessage error={error} />
+              <button type="submit" disabled={busy}>
+                {busy ? t("signIn.submitting") : t("signIn.submit")}
+                <Icon name="next" size={20} />
+              </button>
+            </form>
+            <p className="signin-help">{t("studio.accessHelp")}</p>
+            <Link to="/student" className="student-entry">
+              {t("portal.signin")}
+            </Link>
+          </section>
         </div>
-        <MarkingPreview />
-        <div className="story-footer">
-          <span>{t("studio.privateByDesign")}</span>
-          <span>{t("studio.youDecide")}</span>
-        </div>
-      </section>
-      <section className="signin-panel">
-        <div className="signin-form-wrap">
-          <p className="eyebrow signin-kicker">{t("studio.yourWorkspace")}</p>
-          <h1>{t("signIn.title")}</h1>
-          <p className="signin-intro">{t("signIn.intro")}</p>
-          <form onSubmit={(e) => void submit(e)} className="form">
-            <Field label={t("signIn.username")}>
-              <input
-                name="username"
-                autoComplete="username"
-                autoCapitalize="none"
-                required
-                value={username}
-                onChange={(e) => {
-                  setUsername(e.target.value);
-                }}
-              />
-            </Field>
-            <Field label={t("signIn.password")}>
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                }}
-              />
-            </Field>
-            <ErrorMessage error={error} />
-            <button type="submit" disabled={busy}>
-              {busy ? t("signIn.submitting") : t("signIn.submit")}
-              <Icon name="next" size={20} />
-            </button>
-          </form>
-          <p className="signin-help">{t("studio.accessHelp")}</p>
-          <div className="signin-assurance">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              aria-hidden="true"
-            >
-              <path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z" />
-              <path d="m8 12 3 3 5-6" />
-            </svg>
-            <div>
-              <strong>{t("studio.localTitle")}</strong>
-              <span>{t("studio.localDescription")}</span>
-            </div>
-          </div>
-        </div>
-        <footer className="signin-footer">
-          <span>{t("studio.builtFor")}</span>
-          <span>© {new Date().getFullYear()} Margin</span>
+        <footer className="cover-foot">
+          <Icon name="school" size={16} />
+          <span>
+            <strong>{t("studio.localTitle")}</strong> {t("studio.localDescription")}
+          </span>
         </footer>
-      </section>
+      </article>
     </div>
   );
 }

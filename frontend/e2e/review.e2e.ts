@@ -16,15 +16,15 @@ async function signIn(page: Page, username: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
   const heading = page.getByRole("heading", {
     level: 1,
-    name: /^(What needs you today|À faire aujourd'hui)$/,
+    name: /^(Today’s marking|À faire aujourd'hui)$/,
   });
   await expect(heading).toBeVisible();
   // A test that stopped part-way (the French one) may have left the teacher in French: start
   // every test in English so one failure cannot cascade into the next.
-  if ((await heading.textContent()) !== "What needs you today") {
+  if ((await heading.textContent()) !== "Today’s marking") {
     await page.getByLabel("Langue").selectOption("en");
   }
-  await expect(page.getByRole("heading", { name: "What needs you today" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today’s marking" })).toBeVisible();
 }
 
 function pageImage(page: Page) {

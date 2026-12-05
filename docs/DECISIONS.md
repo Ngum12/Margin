@@ -666,3 +666,18 @@ A fresh isolated Linux installation smoke check ran the documented CLI sequence:
 migrate, create school/admin, seed all three subjects, back up, restore and verify
 SQLite integrity and the three retained exams. Windows Task Scheduler, physical
 SMB/IPP devices and public DNS/TLS are explicitly manual installation acceptance.
+
+## D-076 — The exercise-book identity (2026-12-05)
+
+The owner asked for an identity of Margin's own that explains what it does, instead of a
+generic editorial look. It replaces D-067's studio (aubergine, citron, Literata headlines,
+animated sign-in story and marketing taglines). The new identity follows the exercise book:
+navigation in a left margin divided by a red margin line, blue rules, white sheets, and one
+type family (Atkinson Hyperlegible Next). Undecided AI output is drawn in graphite pencil
+and teacher decisions in red pen, so the state of a mark reads at a glance; previously
+undecided proposals were a faded red. The sign-in page is a cover sheet that explains the
+three steps of the work. The dashboard joins the three stages into one strip and adds a
+tally per exam. Literata is removed from the bundle and the notices; no package was added.
+Only native browser features are used (container queries, view transitions, scroll-driven
+animation, `@starting-style`, `field-sizing`), all with reduced-motion fallbacks.
+The browser test's dashboard heading changed with the English title ("Today's marking").

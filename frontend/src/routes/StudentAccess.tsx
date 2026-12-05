@@ -14,25 +14,27 @@ export default function StudentAccess() {
     <section>
       <h1>{t("portal.access")}</h1>
       <p>{t("portal.slipsHint")}</p>
-      <Link to="/student">{t("portal.openStudent")}</Link>
       {state.status === "error" && <ErrorMessage error={state.error} />}
-      <label>
-        {t("portal.class")}
-        <select
-          value={selected ?? ""}
-          onChange={(e) => {
-            setSelected(Number(e.target.value));
-          }}
-        >
-          <option value="">—</option>
-          {state.status === "ready" &&
-            state.data.map((c) => (
-              <option value={c.id} key={c.id}>
-                {c.name}
-              </option>
-            ))}
-        </select>
-      </label>
+      <div className="row-actions page-tools">
+        <label className="inline-label">
+          {t("portal.class")}
+          <select
+            value={selected ?? ""}
+            onChange={(e) => {
+              setSelected(Number(e.target.value));
+            }}
+          >
+            <option value="">—</option>
+            {state.status === "ready" &&
+              state.data.map((c) => (
+                <option value={c.id} key={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <Link to="/student">{t("portal.openStudent")}</Link>
+      </div>
       {selected && <Roster key={selected} classId={selected} />}
     </section>
   );
@@ -61,26 +63,28 @@ function Roster({ classId }: { classId: number }) {
   if (state.status !== "ready")
     return state.status === "error" ? <ErrorMessage error={state.error} /> : <Loading />;
   return (
-    <div className="panel">
+    <div className="panel roster-panel">
       <ErrorMessage error={error} />
-      <label>
-        <input
-          type="checkbox"
-          checked={reset}
-          onChange={(e) => {
-            setReset(e.target.checked);
+      <div className="row-actions roster-actions">
+        <label className="inline-label">
+          <input
+            type="checkbox"
+            checked={reset}
+            onChange={(e) => {
+              setReset(e.target.checked);
+            }}
+          />
+          {t("portal.resetPins")}
+        </label>
+        <button
+          disabled={busy || !state.data.length}
+          onClick={() => {
+            issue(state.data.map((s) => s.id));
           }}
-        />
-        {t("portal.resetPins")}
-      </label>
-      <button
-        disabled={busy || !state.data.length}
-        onClick={() => {
-          issue(state.data.map((s) => s.id));
-        }}
-      >
-        {t("portal.printSlips")}
-      </button>
+        >
+          {t("portal.printSlips")}
+        </button>
+      </div>
       {job && (
         <p>
           <Link to="/settings">{t("portal.printQueue")}</Link> ·{" "}
@@ -89,11 +93,13 @@ function Roster({ classId }: { classId: number }) {
           </a>
         </p>
       )}
-      <ul>
+      <ul className="roster-list">
         {state.data.map((s) => (
           <li key={s.id}>
-            {s.display_name ?? s.code} · {s.code}{" "}
+            <span className="roster-name">{s.display_name ?? s.code}</span>
+            <span className="code">{s.code}</span>
             <button
+              className="button-secondary"
               disabled={busy}
               onClick={() => {
                 issue([s.id]);

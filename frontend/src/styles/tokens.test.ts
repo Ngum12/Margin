@@ -6,11 +6,10 @@ import tokens from "./tokens.css?raw";
 // text, 3:1 for control borders and focus rings (docs/DESIGN.md lists the measured ratios).
 const PAIRS: [foreground: string, background: string, minimum: number][] = [
   ["ink", "surface", 4.5],
-  ["ink", "accent", 4.5],
-  ["accent", "ink", 4.5],
-  ["ink", "plum-soft", 4.5],
-  ["rail-muted", "rail-active", 4.5],
   ["ink", "paper", 4.5],
+  ["ink", "accent", 4.5],
+  ["accent-ink", "accent", 4.5],
+  ["ink-2", "accent", 4.5],
   ["ink-2", "surface", 4.5],
   ["ink-2", "paper", 4.5],
   ["ink-3", "paper", 4.5],
@@ -24,8 +23,13 @@ const PAIRS: [foreground: string, background: string, minimum: number][] = [
   ["rail-text", "ink", 4.5],
   ["rail-muted", "ink", 4.5],
   ["rail-text", "rail-active", 4.5],
+  ["rail-muted", "rail-active", 4.5],
   ["mark-red", "surface", 4.5],
   ["mark-red", "paper", 4.5],
+  ["mark-red", "accent", 4.5],
+  ["pencil", "surface", 4.5],
+  ["pencil", "paper", 4.5],
+  ["pencil", "pencil-bg", 4.5],
   ["confirmed", "surface", 4.5],
   ["confirmed", "confirmed-bg", 4.5],
   ["surface", "confirmed", 4.5],
@@ -67,5 +71,6 @@ describe("design tokens", () => {
   it("keeps the marking red and the confirmed green distinct from the problem colours", () => {
     expect(token("mark-red")).not.toBe(token("danger"));
     expect(token("confirmed")).not.toBe(token("focus"));
+    expect(token("pencil")).not.toBe(token("mark-red"));
   });
 });
