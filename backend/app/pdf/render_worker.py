@@ -32,18 +32,45 @@ EXIT_BAD_ARGS = 4
 
 MANIFEST_NAME = "manifest.json"
 THUMB_WIDTH = 400
+# A phone photo is often placed on a small PDF page (4 x 6 inches). Render every page with at
+# least the long side of A4 at the chosen dpi so the QR and the candidate strip stay legible.
+MIN_LONG_SIDE_INCHES = 11.69
+_QR = zxingcpp.BarcodeFormats(zxingcpp.BarcodeFormat.QRCode)
+_FALLBACK_BINARIZERS = (zxingcpp.Binarizer.LocalAverage, zxingcpp.Binarizer.GlobalHistogram)
+
+
+def _decode(image: Image.Image, binarizer: Any = None) -> tuple[list[Any], list[Any]]:
+    kwargs = {"binarizer": binarizer} if binarizer is not None else {}
+    results = zxingcpp.read_barcodes(image, formats=_QR, return_errors=True, **kwargs)
+    return [b for b in results if b.valid], [b for b in results if not b.valid]
 
 
 def _read_qr(image: Image.Image) -> dict[str, Any]:
-    results = zxingcpp.read_barcodes(
-        image, formats=zxingcpp.BarcodeFormats(zxingcpp.BarcodeFormat.QRCode), return_errors=True
-    )
-    valid = [b for b in results if b.valid]
+    valid, damaged = _decode(image)
+    if not valid:
+        valid = _read_qr_in_corners(image)
     return {
         "texts": sorted({b.text for b in valid}),
         "orientation": valid[0].orientation if valid else 0,
-        "damaged": sum(1 for b in results if not b.valid),
+        "damaged": len(damaged),
     }
+
+
+def _read_qr_in_corners(image: Image.Image) -> list[Any]:
+    """Second try for blurred or skewed photos: each corner, enlarged, with other thresholds."""
+    width, height = image.size
+    w, h = width // 2, height // 3
+    corners = [(0, 0), (width - w, height - h), (width - w, 0), (0, height - h)]
+    grey = ImageOps.autocontrast(image.convert("L"), cutoff=1)
+    for left, top in corners:
+        crop = grey.crop((left, top, left + w, top + h))
+        for factor in (2, 3):
+            big = crop.resize((w * factor, h * factor), Image.Resampling.LANCZOS)
+            for binarizer in _FALLBACK_BINARIZERS:
+                valid, _ = _decode(big, binarizer)
+                if valid:
+                    return valid
+    return []
 
 
 def render(
@@ -68,7 +95,7 @@ def render(
         for index in range(page_count):
             page = pdf[index]
             width_pt, height_pt = page.get_size()
-            scale = dpi / 72
+            scale = max(dpi / 72, dpi * MIN_LONG_SIDE_INCHES / max(width_pt, height_pt))
             if width_pt * height_pt * scale * scale > max_pixels:
                 scale = math.sqrt(max_pixels / (width_pt * height_pt))
             # pypdfium2 does not apply the page's own /Rotate unless asked; scanners use it to

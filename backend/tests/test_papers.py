@@ -1,12 +1,15 @@
 """Question papers (D-077): candidate numbers, notation, text import, the printed paper,
 recognition of photocopied pages, box reading and typed codes."""
 
+import io
 import json
 from pathlib import Path
 from typing import Any
 
+import segno
+import zxingcpp
 from fastapi import FastAPI
-from PIL import Image
+from PIL import Image, ImageFilter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,7 +26,7 @@ from app.db.models import (
     UnassignedReason,
 )
 from app.papers import notation
-from app.pdf.render_worker import _read_qr
+from app.pdf.render_worker import _read_qr, render
 from app.services import answer_sheets, scan_inbox
 from app.services.candidates import identify
 from app.services.paper_text import parse
@@ -483,3 +486,40 @@ def test_retired_job_keys_free_the_id_for_a_new_job(db: Session) -> None:
         ).idempotency_key
         == "transcribe-page:7:90"
     )
+
+
+def _photographed_page(code: str, qr_mm: float, blur: float) -> Image.Image:
+    """A white A4 page at 150 dpi with one QR code in its top-left corner, slightly blurred."""
+    page = Image.new("RGB", (1240, 1754), "white")
+    buffer = io.BytesIO()
+    segno.make(code, error="m").save(buffer, kind="png", scale=1, border=0)
+    side = round(qr_mm / 25.4 * 150)
+    page.paste(
+        Image.open(buffer).convert("RGB").resize((side, side), Image.Resampling.NEAREST), (90, 90)
+    )
+    return page.filter(ImageFilter.GaussianBlur(blur))
+
+
+def test_a_small_blurred_qr_is_read_from_an_enlarged_corner() -> None:
+    code = "MA1-2XWC4RJ3SPN7GYIH-UFZ3"
+    page = _photographed_page(code, qr_mm=10.4, blur=1.2)
+    plain = zxingcpp.read_barcodes(
+        page, formats=zxingcpp.BarcodeFormats(zxingcpp.BarcodeFormat.QRCode)
+    )
+    assert plain == []  # the whole-page read gives up on it
+    assert _read_qr(page)["texts"] == [code]
+
+
+def test_a_photo_on_a_small_pdf_page_is_rendered_at_full_size(tmp_path: Path) -> None:
+    # Phones and "merge to PDF" apps place a large photo on a 4 x 6 inch page.
+    code = "MA1-2XWC4RJ3SPN7GYIH-UFZ3"
+    photo = _photographed_page(code, qr_mm=26, blur=0)
+    pdf = tmp_path / "photo.pdf"
+    photo.save(pdf, "PDF", resolution=photo.height / 6)
+    (tmp_path / "out").mkdir()
+    manifest = render(
+        pdf, tmp_path / "out", dpi=200, quality=85, max_pages=5, max_pixels=40_000_000
+    )
+    page = manifest["pages"][0]
+    assert page["height"] >= 2338  # the long side of A4 at 200 dpi, not 6 inches at 200 dpi
+    assert page["qr_texts"] == [code]

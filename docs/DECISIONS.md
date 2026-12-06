@@ -756,3 +756,18 @@ as history. Migration `031985c975e5` retires keys whose subject no longer exists
 than the job, and queues extraction again for scheme documents left waiting. A document stuck
 in that state also offers "Try again". Both tests (`test_papers.py`, `test_migrations.py`)
 reproduce the owner's case; the first fails without the fix.
+
+## D-079 — Photographed pages are rendered large and QR reading tries the corners (2026-12-06)
+
+The first pilot scripts went to the tray although the pages looked clear. Two causes:
+
+- A phone "merge to PDF" app placed 4032x3024 photos on 4 x 6 inch pages. Margin rendered by
+  page size at 200 dpi, so each photo became 800x1200 px and the handwritten candidate number
+  was too small to read. Every page is now rendered with at least the long side of A4 at the
+  chosen dpi (still capped by `max_pixels`).
+- On grey, skewed scans the whole-page QR read gave up. When it finds nothing, the render worker
+  now tries each corner, enlarged 2x and 3x, with two other thresholds. It recovered one of the
+  three scanned pages; the other two were too blurred or folded to read and still go to the
+  tray, which is correct.
+
+Tests in `test_papers.py` cover both; each fails on the old code.
