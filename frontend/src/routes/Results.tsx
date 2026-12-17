@@ -20,12 +20,22 @@ import { TestModelBadge, TestModelBanner } from "../review/ModelLabel";
 
 /** Screen 8: class results and exports. Only confirmed scripts are ever exported. */
 export default function Results() {
-  const { t } = useTranslation();
   const examId = Number(useParams().examId);
-  const { state } = useLoad(() => api.results(examId), [examId]);
+  return <ExamResults key={examId} examId={examId} />;
+}
+
+function ExamResults({ examId }: { examId: number }) {
+  const { t } = useTranslation();
+  const { state, reload } = useLoad(() => api.results(examId), [examId]);
   const [sort, setSort] = useState<Sort | null>(null);
 
-  if (state.status === "error") return <ErrorMessage error={state.error} />;
+  if (state.status === "error")
+    return (
+      <div className="panel">
+        <ErrorMessage error={state.error} />
+        <button onClick={reload}>{t("desk.retry")}</button>
+      </div>
+    );
   if (state.status === "loading") return <Loading />;
   const data = state.data;
   const exam = { id: data.exam_id, title: data.exam_title, status: data.exam_status };
@@ -46,14 +56,6 @@ export default function Results() {
   return (
     <section>
       <ExamHeader exam={exam} />
-      <SchoolReport examId={examId} />
-      <ReleaseControls examId={examId} />
-      <PrintControls
-        examId={examId}
-        students={data.rows
-          .filter((row) => row.confirmed)
-          .map((row) => ({ id: row.script_id, name: row.student_name ?? row.student_code }))}
-      />
       <div className="panel">
         <div className="panel-header">
           <h2>{t("results.title")}</h2>
@@ -198,6 +200,16 @@ export default function Results() {
         {data.confirmed_count > 0 && <p className="field-hint">{t("results.zeroShareHelp")}</p>}
       </div>
       <Exports examId={examId} data={data} />
+      <div className="no-print">
+        <SchoolReport examId={examId} />
+        <ReleaseControls examId={examId} />
+        <PrintControls
+          examId={examId}
+          students={data.rows
+            .filter((row) => row.confirmed)
+            .map((row) => ({ id: row.script_id, name: row.student_name ?? row.student_code }))}
+        />
+      </div>
     </section>
   );
 }

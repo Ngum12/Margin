@@ -117,10 +117,10 @@ function TopBar() {
 
   return (
     <header className="topbar">
-      <nav className="breadcrumb" aria-label={t("nav.breadcrumb")}>
+      <nav className="breadcrumb" aria-label={t("nav.breadcrumb")} hidden={crumbs.length === 0}>
         <ol>
           <li>
-            <Link to="/">{me.school.name}</Link>
+            <Link to="/">{t("nav.exams")}</Link>
           </li>
           {crumbs.map((crumb, index) => (
             <li key={`${crumb.label}-${String(index)}`}>

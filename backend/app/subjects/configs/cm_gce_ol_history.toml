@@ -1,0 +1,12 @@
+code = "history"
+curriculum = "cm_gce_ol"
+
+[names]
+en = "History"
+fr = "Histoire"
+
+[reader]
+notation_hints = [
+  "Preserve names, dates, places, quoted sources and chronological order.",
+  "Keep the original argument and paragraph breaks without correcting facts.",
+]

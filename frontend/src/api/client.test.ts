@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeApi, me } from "../test/fakeApi";
 import { ApiError, request, setCsrfToken } from "./client";
@@ -53,4 +53,11 @@ describe("api client", () => {
     );
     expect(api.calls.filter((c) => c.path === "/api/exams/7/pages/discard")).toHaveLength(2);
   });
+});
+
+it("rejects a sign-in HTML page returned with HTTP 200 instead of JSON", async () => {
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(new Response("<html>Sign in</html>", { status: 200 })),
+  );
+  await expect(request("GET", "/api/exams")).rejects.toThrow("server.error");
 });

@@ -29,9 +29,7 @@ h1 {
 }
 .num,
 .tabular,
-.badge,
-.ledger-count,
-.work-number {
+.badge {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
@@ -246,321 +244,6 @@ textarea {
 }
 .exam-tabs {
   margin-block-start: var(--space-5);
-}
-
-/* ---------- Dashboard: the day's pile ------------------------------------------------------- */
-
-.dashboard {
-  container: desk / inline-size;
-}
-.desk-header {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: var(--space-5);
-  padding-block-end: var(--space-4);
-  border-block-end: 2px solid var(--ink);
-}
-.desk-title h1 {
-  margin: 0;
-  font-size: clamp(30px, 3.4vw, 44px);
-  line-height: 1.05;
-}
-.desk-date {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: 650;
-  color: var(--ink-2);
-}
-.desk-date::first-letter {
-  text-transform: uppercase;
-}
-.desk-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-5);
-  padding-block: var(--space-3);
-  margin-block-end: var(--space-6);
-  border-block-end: 1px solid var(--rule);
-}
-.desk-tools a {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-block-size: 36px;
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  text-decoration: none;
-}
-.desk-tools a:hover {
-  color: var(--link);
-  text-decoration: underline;
-}
-.desk-tools .badge {
-  margin-inline-start: 2px;
-}
-
-/* The three stages, joined as one pile moving left to right. */
-.dashboard .work-list {
-  list-style: none;
-  margin: 0 0 var(--space-6);
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-  box-shadow: var(--sheet-shadow);
-}
-.dashboard .work-item {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-5);
-  min-inline-size: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-}
-.dashboard .work-item-active {
-  box-shadow: inset 0 3px 0 var(--ink);
-}
-.dashboard .work-item:first-child {
-  border-start-start-radius: var(--radius-panel);
-  border-end-start-radius: var(--radius-panel);
-}
-.dashboard .work-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  flex: 1;
-}
-.dashboard .work-item + .work-item {
-  border-inline-start: 1px solid var(--rule);
-}
-/* An arrow on each join shows the direction of the work. */
-.dashboard .work-item + .work-item::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: -7px;
-  inset-block-start: 38px;
-  inline-size: 12px;
-  block-size: 12px;
-  background: var(--surface);
-  border-block-start: 1px solid var(--rule);
-  border-inline-end: 1px solid var(--rule);
-  rotate: 45deg;
-}
-.dashboard .work-step {
-  inline-size: 36px;
-  block-size: 36px;
-  margin: 0;
-  border-color: var(--rule);
-  color: var(--ink-2);
-  background: var(--surface);
-}
-.dashboard .work-count {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.dashboard .work-number {
-  font-size: clamp(40px, 4.2vw, 58px);
-  font-weight: 780;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-.dashboard .work-title {
-  font-weight: 650;
-  font-size: var(--text-md);
-}
-.dashboard .work-empty {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--ink-2);
-}
-.dashboard .work-links {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  margin-block-start: auto;
-}
-.dashboard .work-links li + li {
-  border-block-start: 1px solid var(--rule-faint);
-}
-.dashboard .work-links a {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--space-2);
-  min-block-size: 40px;
-  color: var(--ink);
-  text-decoration: none;
-  font-size: var(--text-sm);
-}
-.dashboard .work-links a:hover .work-link-label {
-  text-decoration: underline;
-}
-.work-link-label {
-  font-weight: 650;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dashboard .work-link-detail {
-  color: var(--ink-2);
-}
-/* Stage colours carry meaning: pencil is the AI's, ink is the teacher's confirmation. */
-.dashboard .work-item-active[data-stage="pencil"] {
-  background: color-mix(in srgb, var(--pencil-bg) 70%, var(--surface));
-}
-.dashboard .work-item[data-stage="pencil"] .work-step {
-  color: var(--pencil);
-  border-style: dashed;
-  border-color: var(--pencil);
-}
-.dashboard .work-item[data-stage="ink"] .work-step {
-  color: var(--confirmed);
-}
-.dashboard .work-item[data-stage="pencil"] .work-number {
-  color: var(--pencil);
-}
-.dashboard .work-item[data-stage="ink"] .work-number {
-  color: var(--confirmed);
-}
-.dashboard .work-item:not(.work-item-active) .work-number {
-  opacity: 0.72;
-}
-.dashboard .work-item[data-stage="ink"] .work-number {
-  opacity: 1;
-}
-
-/* ---------- The exam ledger: a mark book ---------------------------------------------------- */
-
-.exam-ledger {
-  padding: 0;
-  overflow: hidden;
-  box-shadow: var(--sheet-shadow);
-}
-.exam-ledger .panel-header {
-  margin: 0;
-  padding: var(--space-4) var(--space-5);
-  border-block-end: 1px solid var(--rule);
-}
-.exam-ledger .panel-header h2 {
-  margin: 0;
-  font-size: var(--text-xl);
-  font-weight: 760;
-}
-.ledger-count {
-  min-inline-size: 30px;
-  padding: 2px 9px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  text-align: center;
-  font-size: var(--text-sm);
-  font-weight: 700;
-  color: var(--ink-2);
-}
-.exam-ledger .table-wrap {
-  border: none;
-  border-radius: 0;
-  margin: 0;
-}
-.exam-ledger table {
-  min-width: 980px;
-}
-.exam-ledger th {
-  background: var(--paper);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-2);
-  border-block-end: 1px solid var(--rule);
-}
-.exam-ledger td {
-  block-size: 52px;
-  border-block-end: 1px solid var(--rule-faint);
-}
-/* The ledger keeps its own red margin after the exam title, as a mark book does. */
-.exam-ledger th:first-child,
-.exam-ledger td:first-child {
-  padding-inline-start: var(--space-5);
-  border-inline-end: 1px solid var(--margin-line);
-}
-.exam-ledger tbody tr:last-child td {
-  border-block-end: none;
-}
-.exam-ledger tbody tr:hover {
-  background: color-mix(in srgb, var(--selected) 45%, transparent);
-}
-.exam-ledger .strong-link {
-  color: var(--ink);
-  font-weight: 700;
-  text-decoration: none;
-}
-.exam-ledger .strong-link:hover {
-  color: var(--link);
-  text-decoration: underline;
-}
-.exam-ledger .empty-state {
-  padding: var(--space-5);
-  margin: 0;
-}
-.count-pencil {
-  color: var(--pencil);
-}
-.count-confirmed {
-  color: var(--confirmed);
-  font-weight: 700;
-}
-
-/* A tally strip: ink green for confirmed, graphite for AI-marked, the paper for the rest. */
-.tally {
-  display: flex;
-  inline-size: 112px;
-  block-size: 8px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: var(--info-bg);
-  box-shadow: inset 0 0 0 1px var(--rule);
-}
-.tally > span {
-  block-size: 100%;
-  transition: inline-size 400ms ease-out;
-}
-.tally-confirmed {
-  background: var(--confirmed);
-}
-.tally-pencil {
-  background: repeating-linear-gradient(
-    -45deg,
-    var(--pencil) 0 2px,
-    color-mix(in srgb, var(--pencil) 55%, var(--surface)) 2px 4px
-  );
-}
-
-@container desk (inline-size < 760px) {
-  .dashboard .work-list {
-    grid-template-columns: 1fr;
-  }
-  .dashboard .work-item + .work-item {
-    border-inline-start: none;
-    border-block-start: 1px solid var(--rule);
-  }
-  .dashboard .work-item + .work-item::before {
-    inset-inline-start: 38px;
-    inset-block-start: -7px;
-    border-block-start: none;
-    border-inline-end: none;
-    border-inline-start: 1px solid var(--rule);
-    border-block-start: 1px solid var(--rule);
-  }
-  .desk-header {
-    flex-wrap: wrap;
-  }
 }
 
 /* ---------- Signed out: the cover sheet ----------------------------------------------------- */
@@ -823,10 +506,10 @@ textarea {
   .studio-navigation {
     order: 3;
     inline-size: 100%;
-    overflow-x: auto;
   }
   .studio-navigation ul {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
   }
   .studio-nav-link {
@@ -864,6 +547,26 @@ textarea {
   }
 }
 @media (width < 560px) {
+  .studio-navigation ul {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .studio-navigation ul:has(li:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .studio-nav-link {
+    flex-direction: column;
+    justify-content: center;
+    block-size: 100%;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-1);
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .studio-nav-link.active::before {
+    display: none;
+  }
   .topbar-user {
     display: none;
   }
@@ -1185,4 +888,137 @@ textarea {
   letter-spacing: 0.1em;
   margin: var(--space-1) 0;
   color: var(--ink);
+}
+
+.topbar-actions {
+  margin-inline-start: auto;
+}
+.queue-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin: var(--space-4) 0;
+}
+.queue-filter input[type="search"] {
+  width: min(21rem, 100%);
+}
+.queue-filter span {
+  color: var(--ink-2);
+  margin-left: auto;
+}
+.exam-start {
+  display: grid;
+  grid-template-columns: minmax(270px, 0.85fr) minmax(340px, 1.15fr);
+  max-width: 960px;
+  margin: 0 auto;
+  background: var(--ink);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+.exam-start .card {
+  margin: 0;
+  border: 0;
+  padding: clamp(22px, 4vw, 52px);
+  border-radius: 0;
+}
+.exam-start aside {
+  color: var(--rail-text);
+  padding: clamp(22px, 4vw, 52px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-4);
+}
+.exam-start aside .eyebrow,
+.exam-start aside p {
+  color: var(--rail-muted);
+  margin: 0;
+}
+.exam-start ol {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-4);
+}
+.exam-start li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--rail-active);
+  font-size: var(--text-lg);
+}
+.exam-start li span {
+  font-variant-numeric: tabular-nums;
+  color: var(--rail-muted);
+  font-size: var(--text-sm);
+}
+.exam-start li[aria-current],
+.exam-start li[aria-current] span {
+  color: var(--accent);
+  font-weight: 700;
+}
+.exam-start .form > a {
+  text-align: center;
+}
+.intake-item {
+  margin: var(--space-2) 0;
+}
+.intake-item article {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 40rem;
+}
+@media (width < 740px) {
+  .exam-start {
+    display: flex;
+    flex-direction: column;
+  }
+  .exam-start aside {
+    order: 2;
+  }
+}
+
+@media (width < 760px) {
+  .queue-table,
+  .queue-table tbody,
+  .queue-table tr,
+  .queue-table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+  .queue-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .queue-table tbody tr {
+    padding: var(--space-3);
+    border-top: 1px solid var(--rule);
+  }
+  .queue-table tbody td {
+    padding: var(--space-2);
+    border: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .queue-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--ink-2);
+    margin-bottom: var(--space-1);
+  }
+  .queue-table td .badge {
+    white-space: normal;
+  }
+  .queue-table .button {
+    width: 100%;
+    min-height: 44px;
+  }
 }

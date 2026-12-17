@@ -49,11 +49,17 @@ There is no animation beyond the sheet settling once when it appears.
   breadcrumbs, language, identity and sign-out; it gains a shadow when the page scrolls.
 - The dashboard heading is the date and "Today's marking", ruled off in ink like a page
   heading. Secondary tools are one line of text links beneath it.
-- The three stages of the work (waiting for scans, pencil-marked by AI, confirmed) form one
-  joined strip with arrows between them, in the order the pile moves. Real counts only.
-- The exam ledger is a mark book: ruled rows, a red margin after the title column, and a
-  tally strip per exam (green confirmed, hatched pencil for AI-marked, paper for waiting)
-  beside the exact counts.
+- A single searchable exam collection serves both the home screen and the global queue.
+  Filters count exams. A mixed class can appear in multiple filters. Individual rows
+  count received scripts, so the register still needs checking before release.
+- Each row includes a next action and a tally strip with confirmed work in green ink,
+  proposals in hatched graphite and waiting work in paper. Text gives the same counts.
+  The wide ledger keeps its red margin after the title. Small screens stack the details.
+- Once pages have been checked and review can start, the queue puts scripts first.
+  Candidate-number discrepancies remain visible in the scan inbox. Teachers choose and
+  confirm a student before manually placing a page.
+- The dashboard and collection use `styles/desk.css`. The shell, paper builder, marking
+  workflow and student portal use `styles/studio.css` and the shared layout rules.
 
 ## Platform features (no libraries)
 

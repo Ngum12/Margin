@@ -1,0 +1,12 @@
+code = "physics"
+curriculum = "cm_gce_ol"
+
+[names]
+en = "Physics"
+fr = "Physique"
+
+[reader]
+notation_hints = [
+  "Preserve signs, vector notation, powers of ten, intermediate equations and units with original case.",
+  "Mark graphs and circuits as [DIAGRAM] and keep axis and component labels.",
+]

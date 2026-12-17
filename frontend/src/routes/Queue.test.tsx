@@ -231,3 +231,18 @@ describe("live AI progress (owner, 2026-10-15)", () => {
     expect(document.title).toBe("✓ 1 ready · Margin");
   });
 });
+
+it("offers recovery when page checks fail and lets the teacher find a specific script", async () => {
+  const api = setup(pageCheck());
+  api.on("GET /api/exams/7/page-check", [503, { code: "server.error" }]);
+  const user = userEvent.setup();
+  renderApp("/exams/7/queue");
+  expect(await screen.findByText(en.desk.pageCheckFailed)).toBeVisible();
+  api.on("GET /api/exams/7/page-check", [200, pageCheck()]);
+  await user.click(screen.getByText(en.desk.retry));
+  expect(await screen.findByText(en.pageCheck.firstNotice)).toBeInTheDocument();
+  await user.type(screen.getByLabelText(en.desk.findStudent), "aaaa");
+  expect(screen.getByRole("row", { name: /Ama Fon/ })).toBeVisible();
+  await user.click(screen.getByLabelText(en.desk.onlyReview));
+  expect(screen.getByText(en.desk.noStudents)).toBeInTheDocument();
+});

@@ -270,8 +270,12 @@ def slip(job_id: int, actor: CurrentUser, db: DbSession, settings: AppSettings) 
         or (not actor.is_admin and job.requested_by_id != actor.id)
     ):
         raise NotFoundError("Slip")
+    credentials.require_current_slips(db, actor, job)
+    path = settings.data_dir / job.file_path
+    if not path.is_file():
+        raise NotFoundError("Slip")
     return FileResponse(
-        settings.data_dir / job.file_path,
+        path,
         media_type="application/pdf",
         headers={"Cache-Control": "no-store"},
     )

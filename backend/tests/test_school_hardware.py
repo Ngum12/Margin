@@ -304,6 +304,20 @@ def test_feedback_and_print_version_guards(
         ).status_code
         == 409
     )
+    remaining = {**body, "unprinted": True, "request_key": "f" * 20}
+    for status in ("queued", "submitting", "sent", "unknown", "printed"):
+        with app.state.sessionmaker() as db:
+            current_job = db.get(PrintJob, job_id)
+            assert current_job
+            current_job.status = status
+            db.commit()
+        blocked = alice.post("/api/print-jobs", json=remaining)
+        assert blocked.status_code == 409
+        assert blocked.json()["code"] == (
+            "hardware.print_uncertain" if status == "unknown" else "hardware.no_new_copies"
+        )
+    # A printed slip does not count as a full marked script.
+    assert alice.post("/api/print-jobs", json={**remaining, "kind": "full"}).is_success
     with app.state.sessionmaker() as db:
         script = db.get(Script, script_id)
         job = db.get(PrintJob, job_id)

@@ -1,0 +1,12 @@
+code = "english_language"
+curriculum = "cm_gce_ol"
+
+[names]
+en = "English Language"
+fr = "Langue anglaise"
+
+[reader]
+notation_hints = [
+  "Keep original spelling, grammar, punctuation, case and paragraph breaks.",
+  "Transcribe the final wording without silently correcting or completing it.",
+]

@@ -1,0 +1,12 @@
+code = "english_literature"
+curriculum = "cm_gce_ol"
+
+[names]
+en = "Literature in English"
+fr = "Littérature anglaise"
+
+[reader]
+notation_hints = [
+  "Preserve stanza breaks, quotations and paragraph boundaries.",
+  "Do not complete quotations or correct names or titles.",
+]

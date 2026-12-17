@@ -115,7 +115,9 @@ async function send<T>(
   }
 
   if (response.status === 204) return undefined as T;
-  const data: unknown = await response.json().catch(() => null);
+  const data: unknown = await response.json().catch(() => {
+    throw new ApiError(response.status, "server.error");
+  });
   if (!response.ok) {
     if (isErrorBody(data)) throw new ApiError(response.status, data.code, data.issues ?? []);
     throw new ApiError(response.status, "server.error");

@@ -6,10 +6,22 @@ from pydantic import ValidationError
 from app.subjects.registry import SubjectConfig, SubjectRegistry, get_registry
 
 
-def test_shipped_configs_cover_first_version_subjects() -> None:
+def test_shipped_configs_cover_supported_subjects() -> None:
     subjects = get_registry().for_curriculum("cm_gce_ol")
 
-    assert [s.code for s in subjects] == ["chemistry", "economics", "mathematics"]
+    assert [s.code for s in subjects] == [
+        "biology",
+        "chemistry",
+        "computer_science",
+        "economics",
+        "english_language",
+        "french",
+        "geography",
+        "history",
+        "english_literature",
+        "mathematics",
+        "physics",
+    ]
     for subject in subjects:
         assert subject.names.en
         assert subject.names.fr

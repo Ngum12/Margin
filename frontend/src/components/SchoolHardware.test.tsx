@@ -47,3 +47,26 @@ it("requires checking printer output before retrying an uncertain submission", a
     acknowledge_uncertain: true,
   });
 });
+
+it("reuses the request key after a lost print receipt and rotates it after success", async () => {
+  const api = fakeApi();
+  api.on("GET /api/print-jobs", [200, []]);
+  api.on("POST /api/print-jobs", [502, { code: "server.error" }]);
+  render(<PrintControls examId={7} />);
+  const user = userEvent.setup();
+  const button = screen.getByRole("button", { name: "Print all confirmed" });
+  await user.click(button);
+  await screen.findByRole("alert");
+  api.on("POST /api/print-jobs", [201, { id: 1, status: "queued" }]);
+  await user.click(button);
+  await waitFor(() => {
+    expect(button).toBeEnabled();
+  });
+  await user.click(button);
+  const keys = api.calls
+    .filter((c) => c.method === "POST")
+    .map((c) => (c.body as { request_key: string }).request_key);
+  expect(keys).toHaveLength(3);
+  expect(keys[0]).toBe(keys[1]);
+  expect(keys[2]).not.toBe(keys[1]);
+});

@@ -10,9 +10,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.clock import utcnow
-from app.db.models import AuditEvent, Exam, Role, Script, Student
+from app.db.models import AuditEvent, Exam, PrintJob, Role, Script, Student
 from app.db.models.portal import StudentSession
-from app.services import student_auth
+from app.errors import NotFoundError
+from app.services import printing, student_auth
 from tests.conftest import World
 from tests.factories import ApiUser, Factory, run_jobs, start_ai
 from tests.test_review import _scan_exam
@@ -334,3 +335,25 @@ def test_release_waits_for_whole_class_and_student_cookie_is_not_staff_cookie(
     assert token
     client.cookies.set(SESSION_COOKIE_NAME, token)
     assert client.get("/api/auth/me").status_code == 401
+
+
+@pytest.mark.parametrize("change", ["reset", "reassigned", "unversioned"])
+def test_stale_slips_cannot_be_downloaded_or_printed(
+    app: FastAPI, world: World, factory: Factory, db: Session, alice: ApiUser, change: str
+) -> None:
+    students = [factory.student(world.class_a, code).id for code in ["DDDDDD", "EEEEEE"]]
+    data = {"student_ids": students, "key": "first-request-key-12345"}
+    job_id = alice.post("/api/portal/credentials", json=data).json()["id"]
+    job = db.get(PrintJob, job_id)
+    assert job is not None
+    assert printing.build_document(db, job, app.state.settings).startswith(b"%PDF-")
+    if change == "reset":
+        student_auth.issue(db, world.teacher_a, students[1], reset=True)
+    elif change == "reassigned":
+        world.class_a.teacher_id = world.teacher_b.id
+    else:
+        job.confirmation_versions = {}
+    db.commit()
+    assert alice.get(f"/api/portal/credentials/{job_id}.pdf").status_code == 404
+    with pytest.raises(NotFoundError):
+        printing.build_document(db, job, app.state.settings)

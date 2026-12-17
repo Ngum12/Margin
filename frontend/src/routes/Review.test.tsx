@@ -800,3 +800,11 @@ describe("red pen on screen (owner, 2026-10-15)", () => {
     });
   });
 });
+
+it("blocks a script from another exam before opening a review session", async () => {
+  const api = setup();
+  renderApp("/exams/8/review/5");
+  expect(await screen.findByRole("alert")).toHaveTextContent(en.desk.mismatch);
+  expect(screen.queryByText(/Ama Fon/)).not.toBeInTheDocument();
+  expect(calls(api, "POST", "/api/scripts/5/review-heartbeat")).toHaveLength(0);
+});

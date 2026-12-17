@@ -42,8 +42,9 @@ Ready-made pilot papers are in `docs/pilot/`: paste `chemistry.txt`, `economics.
 2. Margin reads the candidate number and name on each page. A page is placed automatically
    only when the number is valid, belongs to a student in the exam and the name agrees.
 3. Open the tray for the rest. Each page shows why it is there and, when possible, a
-   suggested student: confirm with one click or choose another student. You can type the
-   code printed under a QR to find which exam and page it is.
+   suggested student. Check the original against the register, select the correct student
+   and confirm the assignment. Leave the page in the tray if identity is uncertain.
+   You can type the code printed under a QR to find which exam and page it is.
 4. Margin reads the written answer boxes and proposes marks in pencil. You confirm every
    mark in ink. Mark drawing questions yourself.
 5. Release results to students when you are ready.
