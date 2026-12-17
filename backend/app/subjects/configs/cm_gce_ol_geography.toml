@@ -1,0 +1,12 @@
+code = "geography"
+curriculum = "cm_gce_ol"
+
+[names]
+en = "Geography"
+fr = "Géographie"
+
+[reader]
+notation_hints = [
+  "Keep grid references, bearings, scales, directions and degree signs as written.",
+  "Mark maps and graphs as [DIAGRAM] and preserve their visible labels.",
+]

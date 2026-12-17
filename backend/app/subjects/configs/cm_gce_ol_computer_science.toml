@@ -1,0 +1,12 @@
+code = "computer_science"
+curriculum = "cm_gce_ol"
+
+[names]
+en = "Computer Science"
+fr = "Informatique"
+
+[reader]
+notation_hints = [
+  "Preserve code indentation, operators, case, punctuation and leading zeros.",
+  "Do not fix code or convert numeric bases. Keep table rows in order.",
+]

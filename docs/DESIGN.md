@@ -46,12 +46,18 @@ screens, both sit beside one another. English and French have identical translat
 - A quiet context strip holds breadcrumbs, language, identity and sign-out. Keyboard users
   retain a skip link and clear focus states. Narrow screens wrap navigation without hiding
   feature labels or relying on hover.
-- The dashboard opens with a large editorial heading and the date. Three work trays hold
-  real counts and links for scans, review and confirmed scripts. The dark middle tray gives
-  teacher review visual priority. No invented activity, progress or statistics.
-- The exam collection remains a semantic table with real class, subject, status and counts;
-  it scrolls horizontally on narrow screens. Page titles and shared controls inherit the
-  same palette and typography across setup, scanning, review, results and administration.
+- The desk gives each exam a single row and a next action. The six filters count exams.
+  An exam can contain scripts at several stages, so the filter counts can overlap. A separate
+  count on each row shows confirmed scripts out of those received. The class register and
+  absence records determine whether the entire class is accounted for.
+- The global marking queue uses the same searchable collection. Within an exam, teachers
+  can filter by name, code or readiness. Once orientation is checked and review can start,
+  the scripts come first. The interface keeps the warning about test-model results visible.
+- Mobile layouts put the next action below the exam details. The scan inbox opens one
+  matching form at a time. Suggested identities require deliberate selection and confirmation.
+  The results page puts confirmed totals before exports, release and printing.
+- The shared exam collection uses `styles/desk.css`. The new-exam screen shows the whole
+  workflow, including the separate steps for teacher confirmation and release.
 - Exam workflow tabs remain in the order of the work, with their states in words.
 - `styles.css` supplies functional component layouts; `styles/studio.css` supplies the
   editorial shell and responsive presentation. The latter is imported after the base styles.

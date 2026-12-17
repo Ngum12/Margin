@@ -183,186 +183,6 @@ textarea {
 .exam-tabs {
   margin-top: 24px;
 }
-/* Three work trays, then the exam ledger. */
-.dashboard > .page-header {
-  align-items: center;
-  margin: 15px 0 36px;
-}
-.dashboard-date {
-  color: var(--ink-2);
-  margin-bottom: 16px;
-}
-.dashboard .page-header .button {
-  min-height: 48px;
-  padding: 12px 21px;
-  gap: 12px;
-}
-.dashboard .work-list {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-  margin: 0 0 40px;
-  padding: 0;
-  border: none;
-  background: none;
-}
-.dashboard .work-item {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  border: 1px solid var(--rule);
-  padding: 24px;
-  border-radius: 14px;
-  background: var(--surface);
-  overflow: hidden;
-}
-.dashboard .work-step {
-  width: auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin: 0;
-  padding: 0;
-  background: none;
-  border: none;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--ink-2);
-}
-.dashboard .work-step .icon {
-  width: 22px;
-  height: 22px;
-}
-.dashboard .work-count {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0 0 18px;
-}
-.dashboard .work-number {
-  font-family: var(--font-title);
-  font-size: 62px;
-  line-height: 1;
-  font-weight: 600;
-  letter-spacing: -3px;
-}
-.dashboard .work-title {
-  font-size: 16px;
-  font-weight: 500;
-}
-.dashboard .work-empty {
-  font-size: 13px;
-  line-height: 1.6;
-  max-width: 34ch;
-  margin: 0;
-  color: var(--ink-2);
-}
-.dashboard .work-links {
-  margin: 0;
-  padding: 0;
-}
-.dashboard .work-links li {
-  border-top: 1px solid var(--rule);
-}
-.dashboard .work-links a {
-  padding: 12px 0 0;
-  font-size: 13px;
-}
-.dashboard .work-link-detail {
-  font-size: 12px;
-}
-.dashboard .work-item:nth-child(2) {
-  background: var(--ink);
-  color: var(--rail-text);
-  border-color: var(--ink);
-}
-.dashboard .work-item:nth-child(2) .work-number {
-  color: var(--accent);
-}
-.dashboard .work-item:nth-child(2) .work-step,
-.dashboard .work-item:nth-child(2) .work-empty,
-.dashboard .work-item:nth-child(2) .work-link-detail {
-  color: var(--rail-muted);
-}
-.dashboard .work-item:nth-child(2) a {
-  color: var(--rail-text);
-}
-.dashboard .work-item:nth-child(2) .work-links li {
-  border-color: var(--rail-active);
-}
-.dashboard .work-item:nth-child(2) a:hover {
-  background: var(--rail-active);
-}
-.dashboard .work-item:nth-child(2) :focus-visible {
-  outline-color: var(--rail-focus);
-}
-.dashboard .work-item:nth-child(3) {
-  background: var(--info-bg);
-}
-.exam-ledger {
-  padding: 0;
-  border: none;
-  background: transparent;
-}
-.exam-ledger .panel-header {
-  margin-bottom: 22px;
-  align-items: center;
-}
-.exam-ledger .panel-header h2 {
-  font-family: var(--font-title);
-  font-size: 28px;
-  letter-spacing: -0.6px;
-}
-.exam-ledger .eyebrow {
-  color: var(--ink-2);
-  margin-bottom: 8px;
-}
-.ledger-count {
-  font-family: var(--font-mono);
-  color: var(--ink-2);
-  padding: 6px 10px;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  font-size: 12px;
-}
-.exam-ledger .table-wrap {
-  margin: 0;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-}
-.exam-ledger th {
-  background: var(--info-bg);
-  padding-top: 15px;
-  padding-bottom: 15px;
-  font-size: 11px;
-  font-weight: 500;
-}
-.exam-ledger td {
-  padding-top: 24px;
-  padding-bottom: 24px;
-  font-size: 13px;
-  vertical-align: middle;
-}
-.exam-ledger .strong-link {
-  font-family: var(--font-title);
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--ink);
-}
-.exam-ledger tbody tr {
-  transition: background 160ms;
-}
-.exam-ledger tbody tr:hover {
-  background: var(--paper);
-}
-.exam-ledger .empty-state {
-  padding: 32px;
-  background: var(--surface);
-  border: 1px dashed var(--field-border);
-  border-radius: 12px;
-}
 /* The front door pairs a living product specimen with a quiet sign-in form. */
 .shell-public {
   position: relative;
@@ -970,9 +790,6 @@ textarea {
   .evidence-note {
     left: -3%;
   }
-  .dashboard .work-item {
-    padding: 20px;
-  }
 }
 @media (width < 800px) {
   .studio-header {
@@ -1015,22 +832,6 @@ textarea {
   }
   .content {
     padding: 22px 20px 40px;
-  }
-  .dashboard > .page-header {
-    gap: 24px;
-  }
-  .dashboard .work-list {
-    gap: 12px;
-  }
-  .dashboard .work-item {
-    padding: 16px;
-    gap: 20px;
-  }
-  .dashboard .work-number {
-    font-size: 48px;
-  }
-  .dashboard .work-title {
-    font-size: 14px;
   }
   .signin-experience {
     grid-template-columns: 1fr;
@@ -1090,27 +891,6 @@ textarea {
   }
   .studio-navigation ul {
     padding: 4px;
-  }
-  .dashboard .work-list {
-    grid-template-columns: 1fr;
-  }
-  .dashboard .work-item {
-    display: grid;
-    grid-template-columns: 30px 1fr;
-    gap: 16px;
-    padding: 22px;
-  }
-  .dashboard .work-step {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: 16px;
-  }
-  .dashboard .work-count {
-    margin-bottom: 14px;
-  }
-  .dashboard .work-number {
-    font-size: 50px;
   }
   .story-eyebrow {
     font-size: 8px;
@@ -1180,12 +960,6 @@ textarea {
   }
 }
 
-.dashboard .work-item:nth-child(2) .work-link-label {
-  color: var(--rail-text);
-}
-.dashboard .work-item:nth-child(2) .work-links a {
-  border-color: var(--rail-active);
-}
 @media (width >= 800px) and (height < 850px) {
   .signin-story {
     padding-top: 110px;
@@ -1250,10 +1024,6 @@ textarea {
   }
 }
 
-/* Preserve the ledger's readable column widths inside its keyboard-scrollable region. */
-.exam-ledger table {
-  min-width: 900px;
-}
 .signin-form-wrap,
 .story-intro {
   animation: studio-arrive 650ms ease-out both;
@@ -1405,4 +1175,137 @@ textarea {
   gap: var(--space-3);
   align-items: end;
   margin-block: var(--space-3);
+}
+
+.topbar-actions {
+  margin-inline-start: auto;
+}
+.queue-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin: var(--space-4) 0;
+}
+.queue-filter input[type="search"] {
+  width: min(21rem, 100%);
+}
+.queue-filter span {
+  color: var(--ink-2);
+  margin-left: auto;
+}
+.exam-start {
+  display: grid;
+  grid-template-columns: minmax(270px, 0.85fr) minmax(340px, 1.15fr);
+  max-width: 960px;
+  margin: 0 auto;
+  background: var(--ink);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+.exam-start .card {
+  margin: 0;
+  border: 0;
+  padding: clamp(22px, 4vw, 52px);
+  border-radius: 0;
+}
+.exam-start aside {
+  color: var(--rail-text);
+  padding: clamp(22px, 4vw, 52px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-4);
+}
+.exam-start aside .eyebrow,
+.exam-start aside p {
+  color: var(--rail-muted);
+  margin: 0;
+}
+.exam-start ol {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-4);
+}
+.exam-start li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--rail-active);
+  font-size: var(--text-lg);
+}
+.exam-start li span {
+  font-variant-numeric: tabular-nums;
+  color: var(--rail-muted);
+  font-size: var(--text-sm);
+}
+.exam-start li[aria-current],
+.exam-start li[aria-current] span {
+  color: var(--accent);
+  font-weight: 700;
+}
+.exam-start .form > a {
+  text-align: center;
+}
+.intake-item {
+  margin: var(--space-2) 0;
+}
+.intake-item article {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 40rem;
+}
+@media (width < 740px) {
+  .exam-start {
+    display: flex;
+    flex-direction: column;
+  }
+  .exam-start aside {
+    order: 2;
+  }
+}
+
+@media (width < 760px) {
+  .queue-table,
+  .queue-table tbody,
+  .queue-table tr,
+  .queue-table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+  .queue-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .queue-table tbody tr {
+    padding: var(--space-3);
+    border-top: 1px solid var(--rule);
+  }
+  .queue-table tbody td {
+    padding: var(--space-2);
+    border: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .queue-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--ink-2);
+    margin-bottom: var(--space-1);
+  }
+  .queue-table td .badge {
+    white-space: normal;
+  }
+  .queue-table .button {
+    width: 100%;
+    min-height: 44px;
+  }
 }

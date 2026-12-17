@@ -17,7 +17,7 @@ export function PageCheck({
   data: PageCheckData;
   onChange: (data: PageCheckData) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(data.checked_at === null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -57,7 +57,9 @@ export function PageCheck({
         {data.checked_at && (
           <span className="badge">
             <Icon name="check" size={14} />
-            {t("pageCheck.checkedOn", { date: new Date(data.checked_at).toLocaleString() })}
+            {t("pageCheck.checkedOn", {
+              date: new Date(data.checked_at).toLocaleString(i18n.language),
+            })}
           </span>
         )}
       </div>

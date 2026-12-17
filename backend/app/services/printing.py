@@ -18,7 +18,7 @@ from app.db.models import Exam, PrintJob, Script, ScriptStatus, User
 from app.errors import ConflictError, NotFoundError
 from app.exports import fonts
 from app.exports.marked_pdf import write_marked_pdf
-from app.services import audit, ipp
+from app.services import audit, credentials, ipp
 from app.services.access import get_visible_exam, visible_exams
 from app.services.decisions import current_decisions
 from app.services.exports import _add_red_pen, require_confirmed
@@ -63,7 +63,9 @@ def request_print(
         scripts = list(
             db.scalars(
                 select(Script).where(
-                    Script.exam_id == exam.id, Script.status == ScriptStatus.CONFIRMED
+                    Script.exam_id == exam.id,
+                    Script.status == ScriptStatus.CONFIRMED,
+                    Script.confirmed_at.is_not(None),
                 )
             )
         )
@@ -73,22 +75,38 @@ def request_print(
                 raise ConflictError(
                     "Only confirmed scripts can be printed", code="export.not_confirmed"
                 )
-        if unprinted:
-            printed = {
-                i
-                for job in db.scalars(
-                    select(PrintJob).where(
-                        PrintJob.exam_id == exam.id, PrintJob.status == "printed"
-                    )
+        if unprinted and scripts:
+            # A feedback slip and a full reprint are different deliverables. Never silently
+            # retry a possibly printed copy after losing contact with the printer.
+            versions = {s.id: s.confirmed_at.isoformat() for s in scripts if s.confirmed_at}
+            printed: set[int] = set()
+            in_flight: set[int] = set()
+            uncertain: set[int] = set()
+            for job in db.scalars(
+                select(PrintJob).where(
+                    PrintJob.exam_id == exam.id,
+                    PrintJob.kind == kind,
+                    PrintJob.status.in_(("printed", "queued", "submitting", "sent", "unknown")),
                 )
-                for i in job.script_ids
-                if job.confirmation_versions.get(str(i))
-                == next(
-                    (s.confirmed_at.isoformat() for s in scripts if s.id == i and s.confirmed_at),
-                    None,
+            ):
+                matches = {
+                    i
+                    for i in job.script_ids
+                    if i in versions and job.confirmation_versions.get(str(i)) == versions[i]
+                }
+                if job.status == "printed":
+                    printed.update(matches)
+                elif job.status == "unknown":
+                    uncertain.update(matches)
+                else:
+                    in_flight.update(matches)
+            if uncertain - printed:
+                raise ConflictError(
+                    "Check the printer before retrying", code="hardware.print_uncertain"
                 )
-            }
-            scripts = [s for s in scripts if s.id not in printed]
+            scripts = [s for s in scripts if s.id not in printed and s.id not in in_flight]
+            if not scripts:
+                raise ConflictError("No new copies to print", code="hardware.no_new_copies")
         if not scripts:
             raise ConflictError("No confirmed scripts to print", code="export.nothing_confirmed")
         # Stable insertion order is the initial register order; roster imports preserve it.
@@ -220,10 +238,16 @@ def build_document(db: Session, job: PrintJob, settings: Settings) -> bytes:
         canvas.showPage()
         canvas.save()
         return buffer.getvalue()
-    if job.kind == "student_credentials" and job.file_path:
+    if job.kind == "student_credentials":
         actor = db.get(User, job.requested_by_id)
-        if actor is None or not actor.is_active or actor.school_id != job.school_id:
+        if (
+            actor is None
+            or not actor.is_active
+            or actor.school_id != job.school_id
+            or not job.file_path
+        ):
             raise NotFoundError("Requester")
+        credentials.require_current_slips(db, actor, job)
         return (settings.data_dir / job.file_path).read_bytes()
     exam = db.get(Exam, job.exam_id)
     if exam is None:
@@ -336,11 +360,13 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> None:
             )
             db.commit()
             return
-        relative = Path("prints") / f"{job.id}.pdf"
-        path = settings.data_dir / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(document)
-        job.file_path, job.status = relative.as_posix(), "submitting"
+        # Do not duplicate private sign-in slips in the general print archive.
+        if job.kind != "student_credentials":
+            relative = Path("prints") / f"{job.id}.pdf"
+            path = settings.data_dir / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(document)
+            job.file_path = relative.as_posix()
         if job.kind == "feedback":
             job.duplex = False  # Also protect jobs queued by an earlier application version.
         db.commit()

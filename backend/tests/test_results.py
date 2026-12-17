@@ -539,3 +539,25 @@ def test_legacy_private_dataset_download_is_blocked(
     response = admin.get(f"/api/exports/{export.id}/file")
     assert response.status_code == 409
     assert response.json()["code"] == "export.legacy_private"
+
+
+@pytest.mark.parametrize("change", ["deactivated", "reassigned", "lost_confirmation"])
+def test_class_pdf_rechecks_access_and_confirmation_at_execution(
+    app: FastAPI, alice: ApiUser, marked: dict[str, Any], db: Session, world: World, change: str
+) -> None:
+    exam_id = marked["exam_id"]
+    export_id = alice.post(f"/api/exams/{exam_id}/exports/class-pdf").json()["id"]
+    if change == "deactivated":
+        world.teacher_a.is_active = False
+    elif change == "reassigned":
+        world.class_a.teacher_id = world.teacher_b.id
+    else:
+        for script in db.scalars(select(Script).where(Script.exam_id == exam_id)):
+            script.confirmed_at = None
+    db.commit()
+    run_jobs(app)
+    db.expire_all()
+    export = db.get(Export, export_id)
+    assert export is not None
+    assert export.status == ExportStatus.FAILED
+    assert export.file_path is None

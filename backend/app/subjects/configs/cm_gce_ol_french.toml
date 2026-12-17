@@ -1,0 +1,12 @@
+code = "french"
+curriculum = "cm_gce_ol"
+
+[names]
+en = "French"
+fr = "Français"
+
+[reader]
+notation_hints = [
+  "Preserve accents, apostrophes, agreement errors and punctuation as written.",
+  "Keep paragraph breaks and the original language. Do not translate.",
+]

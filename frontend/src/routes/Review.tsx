@@ -35,11 +35,38 @@ export default function Review() {
   const params = useParams();
   const examId = Number(params.examId);
   const scriptId = Number(params.scriptId);
-  const { state, set } = useLoad(() => api.review(scriptId), [scriptId]);
+  // Reset the loader too. Never mount a new review or heartbeat with the preceding script.
+  return (
+    <ReviewLoader
+      key={String(examId) + "/" + String(scriptId)}
+      examId={examId}
+      scriptId={scriptId}
+    />
+  );
+}
 
-  if (state.status === "error") return <ErrorMessage error={state.error} />;
+function ReviewLoader({ examId, scriptId }: { examId: number; scriptId: number }) {
+  const { t } = useTranslation();
+  const { state, set, reload } = useLoad(() => api.review(scriptId), [scriptId]);
+
+  if (state.status === "error")
+    return (
+      <div className="panel">
+        <ErrorMessage error={state.error} />
+        <button onClick={reload}>{t("desk.retry")}</button>
+      </div>
+    );
   if (state.status === "loading") return <Loading />;
-  return <ReviewScreen key={scriptId} examId={examId} review={state.data} onChange={set} />;
+  if (state.data.exam.id !== examId || state.data.script.id !== scriptId)
+    return (
+      <div className="panel">
+        <p className="error" role="alert">
+          {t("desk.mismatch")}
+        </p>
+        <Link to="/queue">{t("nav.queue")}</Link>
+      </div>
+    );
+  return <ReviewScreen examId={examId} review={state.data} onChange={set} />;
 }
 
 function firstAnswerPage(pages: ReviewPage[]): number {

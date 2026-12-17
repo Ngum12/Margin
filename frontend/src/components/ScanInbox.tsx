@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { request } from "../api/client";
 import { useLoad } from "./useLoad";
-import { ErrorMessage } from "./ui";
+import { ConfirmButton } from "../review/ModelLabel";
+import { ErrorMessage, Loading } from "./ui";
 
 interface Intake {
   batches: { id: number; status: string }[];
   pages: {
     id: number;
     page: number;
+    batch_id: number;
     reason: string;
     exam_id: number | null;
     suggested_student_id?: number | null;
@@ -19,6 +21,8 @@ interface Intake {
 interface ExamChoice {
   id: number;
   title: string;
+  class_name: string;
+  status: string;
   class_id: number;
 }
 interface StudentChoice {
@@ -29,20 +33,41 @@ interface StudentChoice {
 
 export function ScanInbox() {
   const { t } = useTranslation();
-  const { state, reload } = useLoad(() => request<Intake>("GET", "/api/intake"), []);
+  const { state, reload } = useLoad(() => request<Intake>("GET", "/api/intake"), [], 10000);
   const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  useEffect(() => {
-    const timer = setInterval(reload, 10000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [reload]);
-  if (
-    state.status !== "ready" ||
-    (!state.data.pages.length && !state.data.quarantine.length && !state.data.batches.length)
-  )
-    return null;
+
+  async function act(send: () => Promise<unknown>) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await send();
+      setSelected(null);
+      reload();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (state.status === "loading") return null;
+  if (state.status === "error")
+    return (
+      <section className="panel">
+        <strong>{t("desk.inboxError")}</strong>
+        <ErrorMessage error={state.error} />
+        <button className="button-secondary" onClick={reload}>
+          {t("desk.retry")}
+        </button>
+      </section>
+    );
+  const { pages, quarantine, batches } = state.data;
+  const count = pages.length + quarantine.length;
+  if (!count && !batches.length) return null;
   return (
     <section className="panel">
       <button
@@ -52,33 +77,52 @@ export function ScanInbox() {
         }}
         aria-expanded={open}
       >
-        {t("hardware.attention", { count: state.data.pages.length + state.data.quarantine.length })}
+        {count ? t("hardware.attention", { count }) : t("desk.batches")}
       </button>
       {open && (
         <>
-          <p>{t("hardware.attentionHelp")}</p>
-          {state.data.batches.map((batch) => (
-            <p key={batch.id}>
-              #{batch.id}{" "}
+          {pages.length > 0 && <p>{t("hardware.attentionHelp")}</p>}
+          {error != null && <ErrorMessage error={error} />}
+          {pages.map((page) => (
+            <div className="intake-item" key={page.id}>
               <button
                 className="button-secondary"
+                disabled={busy}
+                aria-expanded={selected === page.id}
                 onClick={() => {
-                  void request("DELETE", `/api/scan-batches/${String(batch.id)}`)
-                    .then(reload)
-                    .catch(setError);
+                  setSelected(selected === page.id ? null : page.id);
+                  setError(null);
                 }}
               >
-                {t("hardware.removeBatch")}
+                {t("desk.match", { page: page.page, batch: page.batch_id })}
               </button>
-            </p>
+              {selected === page.id && (
+                <MatchPage
+                  page={page}
+                  busy={busy}
+                  onAction={(send) => {
+                    void act(send);
+                  }}
+                />
+              )}
+            </div>
           ))}
-          {error != null && <ErrorMessage error={error} />}
-          {state.data.pages.map((page) => (
-            <MatchPage key={page.id} page={page} reload={reload} />
-          ))}
-          {state.data.quarantine.map((batch) => (
+          {quarantine.map((batch) => (
             <p key={batch.id}>
               #{batch.id}: {t(`errors.${batch.error_code}`)}
+            </p>
+          ))}
+          {batches.map((batch) => (
+            <p key={batch.id}>
+              #{batch.id}{" "}
+              <ConfirmButton
+                disabled={busy}
+                label={t("hardware.removeBatch")}
+                question={t("desk.remove", { id: batch.id })}
+                onConfirm={() => {
+                  void act(() => request("DELETE", `/api/scan-batches/${String(batch.id)}`));
+                }}
+              />
             </p>
           ))}
         </>
@@ -87,109 +131,166 @@ export function ScanInbox() {
   );
 }
 
-function MatchPage({ page, reload }: { page: Intake["pages"][number]; reload: () => void }) {
+function MatchPage({
+  page,
+  busy,
+  onAction,
+}: {
+  page: Intake["pages"][number];
+  busy: boolean;
+  onAction: (send: () => Promise<unknown>) => void;
+}) {
   const { t } = useTranslation();
   const [examId, setExamId] = useState(page.exam_id ?? 0);
-  const [studentId, setStudentId] = useState<number | null>(null);
-  const matchedStudentId = studentId ?? page.suggested_student_id ?? 0;
-  const [pageNumber, setPageNumber] = useState(1);
-  const [error, setError] = useState<unknown>(null);
+  const [pageNumber, setPageNumber] = useState("1");
   const exams = useLoad(() => request<ExamChoice[]>("GET", "/api/exams"), []);
-  const schoolClass =
-    exams.state.status === "ready"
-      ? exams.state.data.find((e) => e.id === examId)?.class_id
-      : undefined;
-  const students = useLoad(
-    () =>
-      schoolClass
-        ? request<StudentChoice[]>("GET", `/api/classes/${String(schoolClass)}/students`)
-        : Promise.resolve([]),
-    [schoolClass],
-  );
+  const choices =
+    exams.state.status === "ready" ? exams.state.data.filter((e) => e.status !== "draft") : [];
+  const exam = choices.find((e) => e.id === examId);
   return (
     <article className="panel">
       <a href={`/api/intake/${String(page.id)}/image`} target="_blank" rel="noreferrer">
         {t("hardware.openPage", { page: page.page })}
       </a>
       <p>{t(`hardware.reason.${page.reason}`)}</p>
-      {page.suggested_student_id && <p>{t("answerSheets.verifySuggestion")}</p>}
-      {
-        <label>
-          {t("answerSheets.pageNumber")}
-          <input
-            type="number"
-            min="1"
-            max="1000"
-            value={pageNumber}
-            onChange={(e) => {
-              setPageNumber(Number(e.target.value));
-            }}
-          />
-        </label>
-      }
-      <label>
-        {t("hardware.exam")}
-        <select
-          value={examId}
+      <label className="field">
+        {t("answerSheets.pageNumber")}
+        <input
+          type="number"
+          min="1"
+          max="1000"
+          disabled={busy}
+          value={pageNumber}
           onChange={(e) => {
-            setExamId(Number(e.target.value));
-            setStudentId(0);
+            setPageNumber(e.target.value);
           }}
-        >
-          <option value="0">—</option>
-          {exams.state.status === "ready" &&
-            exams.state.data.map((exam) => (
-              <option value={exam.id} key={exam.id}>
-                {exam.title}
+        />
+      </label>
+      {exams.state.status === "error" ? (
+        <>
+          <ErrorMessage error={exams.state.error} />
+          <button onClick={exams.reload}>{t("desk.retry")}</button>
+        </>
+      ) : (
+        <label className="field">
+          {t("hardware.exam")}
+          <select
+            value={exam?.id ?? 0}
+            disabled={busy || exams.state.status === "loading"}
+            onChange={(e) => {
+              setExamId(Number(e.target.value));
+            }}
+          >
+            <option value="0">—</option>
+            {choices.map((e) => (
+              <option value={e.id} key={e.id}>
+                {e.class_name} · {e.title}
               </option>
             ))}
-        </select>
-      </label>
-      <label>
+          </select>
+        </label>
+      )}
+      {exam && (
+        <MatchStudent
+          key={exam.id}
+          exam={exam}
+          page={page}
+          pageNumber={Number(pageNumber)}
+          busy={busy}
+          onAction={onAction}
+        />
+      )}
+      <ConfirmButton
+        disabled={busy}
+        label={t("hardware.discardPage")}
+        question={t("desk.discard", { page: page.page, batch: page.batch_id })}
+        onConfirm={() => {
+          onAction(() => request("POST", `/api/intake/${String(page.id)}/discard`));
+        }}
+      />
+    </article>
+  );
+}
+
+function MatchStudent({
+  exam,
+  page,
+  pageNumber,
+  busy,
+  onAction,
+}: {
+  exam: ExamChoice;
+  page: Intake["pages"][number];
+  pageNumber: number;
+  busy: boolean;
+  onAction: (send: () => Promise<unknown>) => void;
+}) {
+  const { t } = useTranslation();
+  const [chosen, setChosen] = useState(0);
+  const { state, reload } = useLoad(
+    () => request<StudentChoice[]>("GET", `/api/classes/${String(exam.class_id)}/students`),
+    [exam.class_id],
+  );
+  if (state.status === "loading") return <Loading />;
+  if (state.status === "error")
+    return (
+      <>
+        <ErrorMessage error={state.error} />
+        <button onClick={reload}>{t("desk.retry")}</button>
+      </>
+    );
+  const suggestion =
+    exam.id === page.exam_id && state.data.find((s) => s.id === page.suggested_student_id);
+  const student = state.data.find((s) => s.id === chosen);
+  return (
+    <>
+      {suggestion && (
+        <p>
+          {t("answerSheets.verifySuggestion")}{" "}
+          <strong>
+            {suggestion.display_name} · {suggestion.code}
+          </strong>
+        </p>
+      )}
+      <label className="field">
         {t("hardware.student")}
         <select
-          value={matchedStudentId}
+          disabled={busy}
+          value={chosen}
           onChange={(e) => {
-            setStudentId(Number(e.target.value));
+            setChosen(Number(e.target.value));
           }}
         >
           <option value="0">—</option>
-          {students.state.status === "ready" &&
-            students.state.data.map((student) => (
-              <option value={student.id} key={student.id}>
-                {student.display_name ?? student.code}
-              </option>
-            ))}
+          {state.data.map((s) => (
+            <option value={s.id} key={s.id}>
+              {s.display_name ? s.display_name + " · " : ""}
+              {s.code}
+            </option>
+          ))}
         </select>
       </label>
-      <button
-        disabled={!examId || !matchedStudentId}
-        onClick={() => {
-          void request("POST", `/api/intake/${String(page.id)}/assign`, {
-            json: {
-              exam_id: examId,
-              student_id: matchedStudentId,
-              page_number: pageNumber,
-              re_mark: true,
-            },
-          })
-            .then(reload)
-            .catch(setError);
+      <ConfirmButton
+        key={String(chosen) + "-" + String(pageNumber)}
+        label={t("automaticMarking.addAndRemark")}
+        disabled={
+          busy || !student || !Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 1000
+        }
+        question={t("desk.verify", { page: pageNumber, exam: exam.title, student: student?.code })}
+        onConfirm={() => {
+          if (student)
+            onAction(() =>
+              request("POST", `/api/intake/${String(page.id)}/assign`, {
+                json: {
+                  exam_id: exam.id,
+                  student_id: student.id,
+                  page_number: pageNumber,
+                  re_mark: true,
+                },
+              }),
+            );
         }}
-      >
-        {t("automaticMarking.addAndRemark")}
-      </button>
-      <button
-        className="button-secondary"
-        onClick={() => {
-          void request("POST", `/api/intake/${String(page.id)}/discard`)
-            .then(reload)
-            .catch(setError);
-        }}
-      >
-        {t("hardware.discardPage")}
-      </button>
-      {error != null && <ErrorMessage error={error} />}
-    </article>
+      />
+    </>
   );
 }

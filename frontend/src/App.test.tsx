@@ -66,7 +66,7 @@ describe("sign in", () => {
     await user.click(screen.getByRole("button", { name: en.signIn.submit }));
 
     expect(await screen.findByRole("link", { name: "Mock exam 1" })).toBeInTheDocument();
-    const row = screen.getByRole("row", { name: /Mock exam 1/ });
+    const row = screen.getByRole("article", { name: "Mock exam 1" });
     expect(within(row).getByText(en.examStatus.ready)).toBeInTheDocument();
     expect(await within(row).findByText("Chemistry")).toBeInTheDocument();
     expect(api.calls.find((c) => c.path === "/api/auth/login")?.body).toEqual({
@@ -106,20 +106,57 @@ describe("what needs you today", () => {
     ]);
     renderApp("/");
 
-    const work = await screen.findByRole("list", { name: en.home.workLabel });
-    const [scans, review, confirmed] = Array.from(work.children) as HTMLElement[];
-    if (!scans || !review || !confirmed) throw new Error("three steps expected");
-    expect(scans).toHaveTextContent(`1 ${en.home.needScans_one}`);
-    expect(within(scans).getByRole("link", { name: /Mock exam 1/ })).toHaveAttribute(
+    const user = userEvent.setup();
+    const work = await screen.findByRole("group", { name: en.home.workLabel });
+    const rows = screen.getAllByRole("article");
+    expect(rows).toHaveLength(2);
+    expect(at(rows, 0)).toHaveAccessibleName("Physics test");
+    expect(screen.getByRole("link", { name: /Upload scans · Mock exam 1/ })).toHaveAttribute(
       "href",
       "/exams/7/scans",
     );
-    expect(review).toHaveTextContent(`3 ${en.home.toReview_other}`);
-    expect(within(review).getByRole("link", { name: /Physics test/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Review 3 · Physics test/ })).toHaveAttribute(
       "href",
       "/exams/8/queue",
     );
-    expect(confirmed).toHaveTextContent(`2 ${en.home.confirmedScripts_other}`);
+    expect(screen.getByRole("link", { name: "2 of 6 received scripts confirmed" })).toHaveAttribute(
+      "href",
+      "/exams/8/results",
+    );
+    await user.click(within(work).getByRole("button", { name: /With results 1/ }));
+    expect(screen.queryByText("Mock exam 1")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /View results · Physics test/ })).toHaveAttribute(
+      "href",
+      "/exams/8/results",
+    );
+    await user.type(screen.getByRole("searchbox"), "missing");
+    expect(screen.getByText(en.desk.noMatches)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: en.desk.reset }));
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+  });
+
+  it("finds a draft by its French subject without requiring accents", async () => {
+    const api = fakeApi();
+    api.on("GET /api/auth/me", [200, me("teacher", "fr")]);
+    api.on("GET /api/subjects", [
+      200,
+      [{ code: "economics", name_en: "Economics", name_fr: "Économie" }],
+    ]);
+    api.on("GET /api/exams", [
+      200,
+      [
+        ...EXAMS,
+        { ...at(EXAMS, 0), id: 9, title: "Devoir", subject_code: "economics", status: "draft" },
+      ],
+    ]);
+    const user = userEvent.setup();
+    renderApp("/");
+    await user.type(await screen.findByRole("searchbox"), "economie");
+    expect(screen.queryByText("Mock exam 1")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Finaliser · Devoir/ })).toHaveAttribute(
+      "href",
+      "/exams/9",
+    );
   });
 });
 

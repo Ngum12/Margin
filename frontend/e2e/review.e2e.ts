@@ -31,6 +31,20 @@ function pageImage(page: Page) {
   return page.locator("img.viewer-image");
 }
 
+test("a teacher can find and open a review from a phone-sized desk", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await signIn(page, "alice");
+  await page.getByRole("searchbox").fill("mock exam 1");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article")).toContainText("Mock exam 1");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole("link", { name: /Review 3 · Mock exam 1/ }).click();
+  await expect(page).toHaveURL(/exams\/1\/queue$/);
+  await page.getByLabel("Student name or code").fill("bbb");
+  await expect(page.locator(".queue-table tbody tr")).toHaveCount(1);
+  await expect(page.locator(".queue-table tbody tr")).toContainText("BBBBBB");
+});
+
 test("the queue shows the most uncertain script first", async ({ page }) => {
   await signIn(page, "alice");
   await page.goto("/exams/1/queue");

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { request } from "../api/client";
 import { ErrorMessage, Loading } from "./ui";
@@ -18,13 +18,7 @@ interface Hardware {
 
 export function SchoolHardware() {
   const { t } = useTranslation();
-  const { state, reload } = useLoad(() => request<Hardware>("GET", "/api/hardware"), []);
-  useEffect(() => {
-    const timer = setInterval(reload, 5000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [reload]);
+  const { state, reload } = useLoad(() => request<Hardware>("GET", "/api/hardware"), [], 5000);
   if (state.status === "loading") return <Loading />;
   if (state.status === "error") return <ErrorMessage error={state.error} />;
   return <HardwareForm initial={state.data} reload={reload} title={t("hardware.title")} />;
@@ -178,59 +172,67 @@ interface PrintJob {
 }
 export function PrintQueue({ examId }: { examId?: number }) {
   const { t } = useTranslation();
-  const { state, reload } = useLoad(() => request<PrintJob[]>("GET", "/api/print-jobs"), []);
+  const { state, reload } = useLoad(() => request<PrintJob[]>("GET", "/api/print-jobs"), [], 5000);
   const [error, setError] = useState<unknown>(null);
   const [checked, setChecked] = useState<number[]>([]);
-  useEffect(() => {
-    const timer = setInterval(reload, 5000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [reload]);
-  if (state.status !== "ready" || state.data.length === 0) return null;
+  const [retrying, setRetrying] = useState(false);
+  if (state.status === "error")
+    return (
+      <div className="notice notice-warning" role="status">
+        <p>{t("desk.printOffline")}</p>
+        <button type="button" className="button-secondary" onClick={reload}>
+          {t("desk.retry")}
+        </button>
+      </div>
+    );
+  if (state.status !== "ready") return null;
+  const jobs = state.data.filter((j) => examId === undefined || j.exam_id === examId);
+  if (!jobs.length) return null;
   return (
     <div>
       <h3>{t("hardware.queue")}</h3>
-      {state.data
-        .filter((j) => examId === undefined || j.exam_id === examId)
-        .map((job) => (
-          <div className="panel" key={job.id}>
-            <strong>
-              #{job.id} · {t(`hardware.status.${job.status}`)}
-            </strong>
-            {job.error_code && <p>{t(`errors.${job.error_code}`)}</p>}
-            {job.status === "unknown" && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={checked.includes(job.id)}
-                  onChange={(e) => {
-                    setChecked(
-                      e.target.checked
-                        ? [...checked, job.id]
-                        : checked.filter((id) => id !== job.id),
-                    );
-                  }}
-                />
-                {t("hardware.checkedPrinter")}
-              </label>
-            )}
-            {["failed", "unknown"].includes(job.status) && (
-              <button
-                disabled={job.status === "unknown" && !checked.includes(job.id)}
-                onClick={() => {
-                  void request("POST", `/api/print-jobs/${String(job.id)}/retry`, {
-                    json: { acknowledge_uncertain: checked.includes(job.id) },
-                  })
-                    .then(reload)
-                    .catch(setError);
+      {jobs.map((job) => (
+        <div className="panel" key={job.id}>
+          <strong>
+            #{job.id} · {t(`hardware.status.${job.status}`)}
+          </strong>
+          {job.error_code && <p>{t(`errors.${job.error_code}`)}</p>}
+          {job.status === "unknown" && (
+            <label>
+              <input
+                type="checkbox"
+                checked={checked.includes(job.id)}
+                onChange={(e) => {
+                  setChecked(
+                    e.target.checked ? [...checked, job.id] : checked.filter((id) => id !== job.id),
+                  );
                 }}
-              >
-                {t("hardware.retry")}
-              </button>
-            )}
-          </div>
-        ))}
+              />
+              {t("hardware.checkedPrinter")}
+            </label>
+          )}
+          {["failed", "unknown"].includes(job.status) && (
+            <button
+              disabled={retrying || (job.status === "unknown" && !checked.includes(job.id))}
+              onClick={() => {
+                setRetrying(true);
+                setChecked((ids) => ids.filter((id) => id !== job.id));
+                setError(null);
+                void request("POST", `/api/print-jobs/${String(job.id)}/retry`, {
+                  json: { acknowledge_uncertain: checked.includes(job.id) },
+                })
+                  .then(reload)
+                  .catch(setError)
+                  .finally(() => {
+                    setRetrying(false);
+                  });
+              }}
+            >
+              {t("hardware.retry")}
+            </button>
+          )}
+        </div>
+      ))}
       {error != null && <ErrorMessage error={error} />}
     </div>
   );
@@ -251,19 +253,25 @@ export function PrintControls({
   const [sent, setSent] = useState(false);
   const [kind, setKind] = useState("feedback");
   const [selected, setSelected] = useState<number[]>([]);
+  // If the response was lost after the server queued a job, repeating that same
+  // request should recover its receipt, not send a second copy to the printer.
+  const outstanding = useRef(new Map<string, string>());
   async function print(unprinted: boolean, selection = false) {
     setBusy(true);
+    setSent(false);
     setError(null);
     try {
-      await request("POST", "/api/print-jobs", {
-        json: {
-          exam_id: examId,
-          ...(scriptId ? { script_ids: [scriptId] } : selection ? { script_ids: selected } : {}),
-          request_key: crypto.randomUUID(),
-          kind,
-          unprinted,
-        },
-      });
+      const payload = {
+        exam_id: examId,
+        ...(scriptId ? { script_ids: [scriptId] } : selection ? { script_ids: selected } : {}),
+        kind,
+        unprinted,
+      };
+      const intent = JSON.stringify(payload);
+      const key = outstanding.current.get(intent) ?? crypto.randomUUID();
+      outstanding.current.set(intent, key);
+      await request("POST", "/api/print-jobs", { json: { ...payload, request_key: key } });
+      outstanding.current.delete(intent);
       setSent(true);
     } catch (e) {
       setError(e);

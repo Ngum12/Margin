@@ -9,10 +9,12 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db.models import PrintJob, User
+from app.db.models.portal import StudentAccount
 from app.errors import NotFoundError
 from app.exports import fonts
 from app.schemas.portal import CredentialIn
 from app.services import audit, student_auth
+from app.services.access import get_visible_student, visible_students
 from app.services.scan_inbox import hardware
 
 
@@ -24,7 +26,6 @@ def issue_slips(db: Session, actor: User, data: CredentialIn, settings: Settings
             raise NotFoundError("Print")
         return old
     # Validate every student before changing any credential; the request is one transaction.
-    from app.services.access import get_visible_student
 
     for student_id in set(data.student_ids):
         get_visible_student(db, actor, student_id)
@@ -60,12 +61,15 @@ def issue_slips(db: Session, actor: User, data: CredentialIn, settings: Settings
             canvas.drawString(55, y, text)
         canvas.showPage()
     canvas.save()
+    db.flush()
+    versions = _versions(db, actor, set(data.student_ids))
     config = hardware(db, actor.school_id)
     job = PrintJob(
         school_id=actor.school_id,
         requested_by_id=actor.id,
         request_key=key,
         kind="student_credentials",
+        confirmation_versions=versions,
         language=actor.preferred_language.value,
         printer_uri=config.printer_uri or "",
         duplex=False,
@@ -88,3 +92,28 @@ def issue_slips(db: Session, actor: User, data: CredentialIn, settings: Settings
         new_value={"student_ids": data.student_ids},
     )
     return job
+
+
+def _versions(db: Session, actor: User, student_ids: set[int]) -> dict[str, str]:
+    """Only bind a slip to the account generation, never to the PIN or its hash."""
+    allowed = visible_students(actor).subquery()
+    accounts = db.scalars(
+        select(StudentAccount)
+        .join(allowed, allowed.c.id == StudentAccount.student_id)
+        .where(
+            StudentAccount.student_id.in_(student_ids),
+            StudentAccount.is_active.is_(True),
+            StudentAccount.must_change_pin.is_(True),
+        )
+    )
+    versions = {str(account.student_id): account.pin_changed_at.isoformat() for account in accounts}
+    if not versions or len(versions) != len(student_ids):
+        raise NotFoundError("Slip")
+    return versions
+
+
+def require_current_slips(db: Session, actor: User, job: PrintJob) -> None:
+    # A multi-student PDF is indivisible. Reject the entire file if one PIN or class changed.
+    ids = {int(k) for k in job.confirmation_versions if k.isdecimal()}
+    if _versions(db, actor, ids) != job.confirmation_versions:
+        raise NotFoundError("Slip")

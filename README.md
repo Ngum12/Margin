@@ -77,6 +77,17 @@ illustration of marking, not live processing.*
 | **Returning work** | Direct IPP printing, feedback slips or full marked reprints, class/selected/unprinted batches and a durable print queue. |
 | **Results & students** | Question averages, zero-score shares, Excel export, release controls, private student access, remarks and optional department-head escalation. |
 
+### Subjects and pilot checks
+
+The Cameroon GCE Ordinary Level configuration includes Biology, Chemistry,
+Computer Science, Economics, English Language, French, Geography, History,
+Literature in English, Mathematics and Physics. These profiles supply bilingual
+labels and transcription hints. Schools should check each subject and paper type
+against independently marked examples before relying on model suggestions.
+
+See [the teacher workflow and pilot checklist](docs/TEACHER_PILOT.md) for the
+print recovery procedure, upgrade precautions and checks to run on school equipment.
+
 ## Your school keeps control
 
 - **Local by design.** The database, scripts and AI model stay on the school box.
