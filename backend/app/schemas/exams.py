@@ -61,6 +61,10 @@ class QuestionOut(ApiModel):
     prompt_text: str
     max_marks: int | float
     points: list[PointOut]
+    section: str = ""
+    answer_space: str = "lines"
+    answer_lines: int = 6
+    figure: str | None = None
 
 
 class ValidationReportOut(ApiModel):

@@ -227,5 +227,27 @@ def alice_id(db: Session) -> int:
 def test_subjects_endpoint_lists_curriculum_subjects(alice: ApiUser) -> None:
     subjects = alice.get("/api/subjects").json()
 
-    assert [s["code"] for s in subjects] == ["chemistry", "economics", "mathematics"]
-    assert subjects[0]["name_fr"] == "Chimie"
+    by_code = {s["code"]: s for s in subjects}
+    assert by_code["history"]["name_fr"] == "Histoire"
+    assert by_code["chemistry"]["name_fr"] == "Chimie"
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "physics",
+        "history",
+        "french",
+        "english_language",
+        "biology",
+        "computer_science",
+        "english_literature",
+        "geography",
+    ],
+)
+def test_new_subjects_can_be_selected_for_an_exam(alice: ApiUser, world: World, code: str) -> None:
+    response = alice.post(
+        "/api/exams", json={"class_id": world.class_a.id, "subject_code": code, "title": "Mock"}
+    )
+    assert response.status_code == 201
+    assert response.json()["subject_code"] == code

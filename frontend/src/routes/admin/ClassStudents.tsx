@@ -41,6 +41,7 @@ export default function ClassStudents() {
             <thead>
               <tr>
                 <th>{t("students.code")}</th>
+                <th>{t("students.candidate")}</th>
                 <th>{t("students.name")}</th>
                 <th>{t("students.consent")}</th>
                 <th>{t("students.consentRecorded")}</th>
@@ -76,6 +77,7 @@ function StudentRow({
   return (
     <tr>
       <td className="code">{student.code}</td>
+      <td className="code">{student.candidate ?? ""}</td>
       <td>{student.display_name ?? <span className="muted">—</span>}</td>
       <td>
         <label className="checkbox">

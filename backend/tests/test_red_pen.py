@@ -349,3 +349,106 @@ def test_written_page_helper_draws_lines_as_long_as_the_text(tmp_path: Path) -> 
     page.save(tmp_path / "p.png")
     bands = detect_lines(page)
     assert bands[1].width > bands[0].width * 2
+
+
+def test_issued_question_boxes_work_without_a_transcript_or_qr() -> None:
+    from app.papers.layout import PageIdentity, PaperInfo, QuestionLayout, plan_paper, render
+    from app.redpen.printed import PrintedAnswer, printed_layout
+    from app.sheets.tokens import new_token
+
+    info = PaperInfo("Algebra", "Pilot")
+    plan = plan_paper(
+        info,
+        [
+            QuestionLayout(1, "1(a)", "Find the unknown.", 2),
+            QuestionLayout(2, "1(b)", "Show your method.", 1, answer_space="working"),
+        ],
+    )
+    page = render_pdf_pages(render(plan, info, [PageIdentity(1, new_token())]))[0]
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((0, 0, 240, 220), fill="white")
+    pen.rectangle((page.width - 220, page.height - 210, page.width, page.height), fill="white")
+    items = []
+    for b in plan.boxes:
+        y = round((b.y_mm + 5) * page.height / 297)
+        pen.line([(200, y), (222, y + 8), (233, y - 8), (330, y + 8)], fill="navy", width=4)
+        q = QuestionMarks(
+            b.question_id,
+            "1(a)" if b.question_id == 1 else "1(b)",
+            "1/2" if b.question_id == 1 else "1/1",
+            (PointMark(1, TICK, "", (), False), PointMark(2, CROSS, "", (), False))
+            if b.question_id == 1
+            else (PointMark(3, TICK, "", (), False),),
+            "Check the sign." if b.question_id == 1 else "",
+        )
+        items.append(PrintedAnswer(q, b.y_mm, b.height_mm, b.kind, 6.43))
+    original = page.tobytes()
+    layout = printed_layout(page, items, "2/3")
+    assert layout.placed
+    assert sorted(m.kind for m in layout.marks) == [
+        "comment",
+        "cross",
+        "score",
+        "score",
+        "tick",
+        "tick",
+        "total",
+    ]
+    assert page.tobytes() == original
+    assert all(0 < m.x < 1 and 0 < m.y < 1 for m in layout.marks)
+    assert all(m.x < 0.19 for m in layout.marks if m.kind == "score")
+    assert not printed_layout(Image.new("RGB", page.size, "white"), items, "2/3").placed
+    assert not printed_layout(page.rotate(180), items, "2/3").placed
+
+
+def test_named_scan_has_teacher_marks_on_paper_and_desk(
+    alice: ApiUser, marked: int, db: Session, settings: Any
+) -> None:
+    from app.db.models import AnswerSheet, PaperBox, Script
+    from app.papers.layout import PageIdentity, PaperInfo, QuestionLayout, plan_paper, render
+    from app.sheets.tokens import new_token
+
+    _confirm_with_a_missed_point(alice, marked)
+    script = db.get_one(Script, marked)
+    questions = alice.get(f"/api/scripts/{marked}/review").json()["questions"]
+    sheet = AnswerSheet(
+        student_id=script.student_id,
+        exam_id=script.exam_id,
+        page_number=1,
+        layout="paper",
+        token=new_token(),
+    )
+    db.add(sheet)
+    db.flush()
+    info = PaperInfo("Science", "Class")
+    plan = plan_paper(
+        info,
+        [QuestionLayout(q["id"], q["label"], q["prompt_text"], q["max_marks"]) for q in questions],
+    )
+    paper = render_pdf_pages(render(plan, info, [PageIdentity(1, sheet.token)]))[0]
+    for b in plan.boxes:
+        db.add(
+            PaperBox(
+                exam_id=script.exam_id,
+                question_id=b.question_id,
+                page_number=1,
+                x_mm=b.x_mm,
+                y_mm=b.y_mm,
+                width_mm=b.width_mm,
+                height_mm=b.height_mm,
+                kind=b.kind,
+            )
+        )
+    p = next(p for p in script.pages if not p.is_cover)
+    p.answer_sheet_id = sheet.id
+    p.rotation_teacher = 0
+    paper.save(settings.data_dir / p.image_path)
+    db.commit()
+    overlay = alice.get(f"/api/scripts/{marked}/red-pen").json()
+    page = overlay["pages"][0]
+    assert page["placed"]
+    assert {m["kind"] for m in page["marks"]} >= {"tick", "cross", "total", "score"}
+    pdf = alice.get(f"/api/scripts/{marked}/marked.pdf")
+    assert pdf.status_code == 200
+    text = _pdf_text(pdf.content)[1]
+    assert all(m["text"] in text for m in page["marks"] if m["kind"] in ("score", "total"))

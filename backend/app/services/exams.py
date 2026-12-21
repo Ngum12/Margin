@@ -2,14 +2,24 @@
 half-mark units (D-018)."""
 
 from datetime import date
+from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.db.models import Exam, ExamStatus, MarkSchemePoint, Question, SchoolClass, User
+from app.db.models import (
+    Exam,
+    ExamStatus,
+    MarkSchemePoint,
+    Question,
+    SchemeDocument,
+    SchoolClass,
+    User,
+)
 from app.errors import ConflictError, Issue, ValidationFailedError
 from app.marks import from_half_marks, to_half_marks
 from app.schemas.mark_scheme import MarkSchemeIn, PointGroup, PointIn, PointRules, QuestionIn
-from app.services import audit
+from app.services import audit, jobs
 from app.services.access import get_visible_class, get_visible_exam, visible_exams
 from app.services.mark_scheme import MarkSchemeReport, validate_mark_scheme
 from app.services.uploads import has_uploads
@@ -32,6 +42,11 @@ def _check_subject(actor: User, subject_code: str) -> None:
         )
 
 
+def figure_path(exam_id: int, name: str) -> str:
+    """Where an uploaded question figure is kept, relative to MARGIN_DATA_DIR."""
+    return f"figures/{exam_id}/{name}"
+
+
 def scheme_of(exam: Exam) -> MarkSchemeIn:
     """The stored mark scheme in whole-mark API form."""
     return MarkSchemeIn(
@@ -50,6 +65,10 @@ def scheme_of(exam: Exam) -> MarkSchemeIn:
                     )
                     for p in q.points
                 ],
+                section=q.section,
+                answer_space=q.answer_space,  # type: ignore[arg-type]
+                answer_lines=q.answer_lines,
+                figure=Path(q.figure_path).name if q.figure_path else None,
             )
             for q in exam.questions
         ]
@@ -175,6 +194,10 @@ def replace_mark_scheme(
                 prompt_text=q.prompt_text,
                 max_half_marks=to_half_marks(q.max_marks),
                 position=qi,
+                section=q.section,
+                answer_space=q.answer_space,
+                answer_lines=q.answer_lines,
+                figure_path=figure_path(exam.id, q.figure) if q.figure else None,
                 points=[
                     MarkSchemePoint(
                         description=p.description,
@@ -222,6 +245,8 @@ def set_status(db: Session, actor: User, exam_id: int, target: ExamStatus) -> Ex
                 issues=report.blocking + report.readiness,
             )
     before = exam.status.value
+    if target == ExamStatus.DRAFT:
+        exam.stack_policy = None
     exam.status = target
     audit.record(
         db,
@@ -264,4 +289,6 @@ def delete_exam(db: Session, actor: User, exam_id: int) -> None:
         action="delete",
         old_value={**_details(exam), "mark_scheme": scheme_of(exam).model_dump()},
     )
+    documents = db.scalars(select(SchemeDocument.id).where(SchemeDocument.exam_id == exam.id))
+    jobs.retire_keys(db, [f"scheme:{d}" for d in documents])
     db.delete(exam)

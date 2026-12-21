@@ -1,0 +1,12 @@
+Section A
+1. (a) Simplify 3x + 5y - x + 2y. [2]
+(b) Solve the equation 5x - 7 = 18. [2]
+(c) Evaluate {3/4} + {2/5}, giving your answer as a fraction in its lowest terms. [2]
+2. (a) Factorise completely x^2 - 9. [2]
+(b) Solve the simultaneous equations 2x + y = 11 and x - y = 1. [4]
+Section B
+3. A rectangle has length (x + 3) cm and width x cm. Its area is 40 cm^2.
+(a) Show that x^2 + 3x - 40 = 0. [2]
+(b) Solve the equation to find the length of the rectangle. [3]
+4. (a) Construct triangle ABC with AB = 8 cm, BC = 6 cm and angle ABC = 60\deg. [4]
+(b) Calculate the circumference of a circle of radius 7 cm. (Take \pi = {22/7}) [2]

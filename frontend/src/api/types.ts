@@ -54,6 +54,8 @@ export interface Student {
   training_consent: boolean;
   consent_recorded_at: string | null;
   consent_recorded_by_id: number | null;
+  /** Permanent candidate number with its check digit, e.g. "0147-3" (D-077). */
+  candidate?: string;
 }
 
 export interface Subject {
@@ -85,12 +87,19 @@ export interface PointInput {
   alternatives: string[];
 }
 
+export type AnswerSpace = "lines" | "working" | "drawing" | "none";
+
 export interface QuestionInput {
   groups?: PointGroup[];
   label: string;
   prompt_text: string;
   max_marks: number;
   points: PointInput[];
+  // Question paper layout (D-077).
+  section?: string;
+  answer_space?: AnswerSpace;
+  answer_lines?: number;
+  figure?: string | null;
 }
 
 export interface MarkSchemeInput {
@@ -151,9 +160,11 @@ export type UnassignedReason =
   | "returned_by_teacher"
   | "absent_student"
   | "spare_sheet"
-  | "script_locked";
+  | "script_locked"
+  | "candidate_number";
 
 export interface CoverSheetRow {
+  candidate_number?: string | null;
   student_id: number;
   code: string;
   display_name: string | null;
@@ -184,6 +195,8 @@ export interface ScanPage {
   detected_exam_title: string | null;
   width: number;
   height: number;
+  suggested_student_id?: number | null;
+  identification_note?: string | null;
 }
 
 export interface StudentRef {
@@ -334,6 +347,8 @@ export interface ReviewPoint {
 }
 
 export interface ReviewQuestion {
+  guidance?: string;
+  visual?: boolean;
   id: number;
   label: string;
   prompt_text: string;
@@ -410,6 +425,7 @@ export interface Results {
     student_name: string | null;
     status: ScriptStatus;
     confirmed: boolean;
+    automatic?: boolean;
     marks: (number | null)[];
     total: number | null;
     percentage: number | null;
@@ -515,4 +531,29 @@ export interface RedPen {
     marks: RedPenMark[];
     unplaced_comments: { question_id: number; label: string; comment: string }[];
   }[];
+}
+
+export type PaperMode = "master" | "named";
+
+export interface PaperSettings {
+  mode: PaperMode;
+  heading: string;
+  instructions: string;
+  duration_minutes: number | null;
+  show_marks: boolean;
+  continuation_sheets: number;
+}
+
+export interface Paper {
+  settings: PaperSettings;
+  pages: number;
+  issued: boolean;
+  issued_mode: PaperMode | null;
+  editable: boolean;
+  boxes: number;
+}
+
+export interface PaperPreview {
+  version: string;
+  pages: string[];
 }

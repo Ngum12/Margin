@@ -1,3 +1,4 @@
+import { StackBoard } from "../exam/StackBoard";
 import { Attendance } from "../components/Attendance";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -53,6 +54,7 @@ export default function Scans() {
   return (
     <section>
       <ExamHeader exam={data.exam} />
+      {data.exam.status !== "draft" && <StackBoard key={examId} examId={examId} />}
       <Attendance examId={examId} />
       {data.exam.status === "draft" ? (
         <p className="panel empty-state">{t("sheets.needReady")}</p>
@@ -60,8 +62,10 @@ export default function Scans() {
         <>
           <UploadPanel examId={examId} onUploaded={refresh} />
           <UploadList uploads={data.uploads} onChange={refresh} />
+          <div id="stack-tray" />
           <Tray
             examId={examId}
+            ready={data.exam.status !== "completed"}
             pages={data.tray}
             filenames={filenames}
             students={data.students}
@@ -204,7 +208,213 @@ function PageThumb({ page, filenames }: { page: ScanPage; filenames: Map<number,
   );
 }
 
+/** When neither code on a page can be read, the code printed under the top one can be typed
+ * in to see which exam and page it is. */
+function CodeLookup() {
+  const { t } = useTranslation();
+  const [code, setCode] = useState("");
+  const [found, setFound] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  return (
+    <form
+      className="row-actions code-lookup"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        setFound(null);
+        api
+          .sheetCode(code.trim())
+          .then((sheet) => {
+            setFound(
+              sheet.page_number
+                ? t("paper.codeFound", { exam: sheet.exam_title, page: sheet.page_number })
+                : t("paper.codeFoundContinuation", { exam: sheet.exam_title }),
+            );
+          })
+          .catch(setError);
+      }}
+    >
+      <label className="inline-label">
+        {t("paper.typedCode")}
+        <input
+          value={code}
+          maxLength={40}
+          placeholder="MA1-…"
+          onChange={(e) => {
+            setCode(e.target.value);
+          }}
+        />
+      </label>
+      <button type="submit" className="button-secondary" disabled={code.trim().length < 16}>
+        {t("paper.lookUp")}
+      </button>
+      {found && <span role="status">{found}</span>}
+      <ErrorMessage error={error} />
+    </form>
+  );
+}
+
+function CheckHeader({
+  examId,
+  page,
+  onDone,
+}: {
+  examId: number;
+  page: ScanPage;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [number, setNumber] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [saved, setSaved] = useState(false);
+  const linked = page.unassigned_reason === "candidate_number";
+  if (
+    page.state !== "unassigned" ||
+    (!linked &&
+      !["qr_damaged", "qr_unreadable", "before_first_cover", "follows_unassigned_cover"].includes(
+        page.unassigned_reason ?? "",
+      ))
+  )
+    return null;
+  async function requestRead() {
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await api.rereadPage(
+        examId,
+        page.id,
+        linked ? undefined : { code: code.trim(), page_number: Number(number) },
+      );
+      setCode("");
+      setNumber("");
+      setSaved(true);
+      onDone();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="check-header">
+      <button
+        type="button"
+        className="button-secondary button-small"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        {t(open ? "scans.closeHeader" : "scans.inspectHeader")}
+      </button>
+      {open && (
+        <div className="check-body">
+          <a
+            className="thumb"
+            href={api.candidateHeaderUrl(page.id)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <img src={api.candidateHeaderUrl(page.id)} alt={t("scans.crop")} />
+          </a>
+          <p className="small">{t(linked ? "scans.reviewHint" : "scans.recoverHint")}</p>
+          {!linked && (
+            <>
+              <label>
+                {t("scans.masterCode")}
+                <input
+                  autoComplete="off"
+                  placeholder="MA1-…"
+                  value={code}
+                  maxLength={40}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                  }}
+                />
+              </label>
+              <label>
+                {t("scans.printedPage")}
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={number}
+                  onChange={(e) => {
+                    setNumber(e.target.value);
+                  }}
+                />
+              </label>
+            </>
+          )}
+          <button
+            type="button"
+            className="button-small"
+            disabled={
+              busy ||
+              (!linked && (!code.trim() || Number(number) < 1 || !Number.isInteger(Number(number))))
+            }
+            onClick={() => void requestRead()}
+          >
+            {t(linked ? "scans.readAgain" : "scans.recover")}
+          </button>
+          {saved && (
+            <p role="status" className="small">
+              {t("scans.held")}
+            </p>
+          )}
+          <ErrorMessage error={error} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Group only contiguous, held candidate pages from a single upload. No network
+// action until the teacher verifies the originals and clicks Assign selected.
+function reviewGroups(pages: ScanPage[]) {
+  const uploads = new Map<number, ScanPage[]>();
+  const groups: ScanPage[][] = [];
+  for (const p of pages) {
+    if (p.state !== "unassigned") continue;
+    const same = uploads.get(p.upload_id) ?? [];
+    same.push(p);
+    uploads.set(p.upload_id, same);
+  }
+  for (const same of uploads.values()) {
+    if (same.some((p) => p.identification_note === "name_mismatch")) continue;
+    same.sort((a, b) => a.source_page_index - b.source_page_index);
+    let run: ScanPage[] = [];
+    for (const p of same) {
+      const prev = run.at(-1);
+      if (
+        p.is_cover ||
+        p.unassigned_reason !== "candidate_number" ||
+        p.related_page_id != null ||
+        p.suggested_student_id == null ||
+        !["name_unclear", "confirm_match"].includes(p.identification_note ?? "")
+      ) {
+        run = [];
+        continue;
+      }
+      if (
+        !prev ||
+        prev.suggested_student_id !== p.suggested_student_id ||
+        prev.source_page_index + 1 !== p.source_page_index
+      )
+        run = [];
+      run.push(p);
+      if (run.length === 2) groups.push(run);
+    }
+  }
+  return groups;
+}
+
 function Tray({
+  ready,
   examId,
   pages,
   filenames,
@@ -212,6 +422,7 @@ function Tray({
   onChange,
 }: {
   examId: number;
+  ready: boolean;
   pages: ScanPage[];
   filenames: Map<number, string>;
   students: CoverSheetRow[];
@@ -240,19 +451,48 @@ function Tray({
     try {
       await action();
       setSelected(new Set());
+      setStudentId("");
       onChange();
     } catch (err) {
       setError(err);
     }
   }
 
-  const ids = [...selected];
+  const ids = [...selected].filter((id) => pages.some((p) => p.id === id));
   return (
     <div className="panel tray">
       <h2>
         {t("scans.trayTitle", { count: pages.filter((p) => p.state === "unassigned").length })}
       </h2>
       <p className="muted">{t("scans.trayHelp")}</p>
+      <CodeLookup />
+      {reviewGroups(pages).map((group) => {
+        const first = group[0];
+        const last = group.at(-1);
+        const student = students.find((s) => s.student_id === first?.suggested_student_id);
+        if (!student || !first || !last) return null;
+        return (
+          <div key={first.id} className="actions">
+            <button
+              type="button"
+              className="button-secondary"
+              onClick={() => {
+                setSelected(new Set(group.map((p) => p.id)));
+                setStudentId(String(student.student_id));
+              }}
+            >
+              {t("scans.groupReview", {
+                count: group.length,
+                name: student.display_name || student.code,
+              })}
+            </button>
+            <span className="muted small">
+              {filenames.get(first.upload_id)} · {first.source_page_index + 1}–
+              {last.source_page_index + 1} · {t("scans.verifyGroup")}
+            </span>
+          </div>
+        );
+      })}
       <div className="actions tray-actions">
         <select
           aria-label={t("scans.assignTo")}
@@ -264,6 +504,7 @@ function Tray({
           <option value="">{t("scans.assignTo")}</option>
           {students.map((s) => (
             <option key={s.student_id} value={s.student_id}>
+              {s.candidate_number ? s.candidate_number + " · " : ""}
               {s.code}
               {s.display_name ? ` — ${s.display_name}` : ""}
             </option>
@@ -314,11 +555,48 @@ function Tray({
                 {page.state === "discarded"
                   ? t("scans.discarded")
                   : page.unassigned_reason
-                    ? t(`scans.reason.${page.unassigned_reason}`)
+                    ? page.unassigned_reason === "candidate_number" && page.identification_note
+                      ? t("scans.reviewIdentity")
+                      : t(`scans.reason.${page.unassigned_reason}`)
                     : ""}
                 {page.detected_exam_title && ` (${page.detected_exam_title})`}
               </span>
             </p>
+            {page.state === "unassigned" && page.identification_note && (
+              <p className="muted small">{t(`paper.note.${page.identification_note}`)}</p>
+            )}
+            {page.state === "unassigned" &&
+              page.identification_note !== "name_mismatch" &&
+              page.suggested_student_id != null &&
+              (() => {
+                const suggested = students.find((s) => s.student_id === page.suggested_student_id);
+                if (!suggested) return null;
+                return (
+                  <button
+                    type="button"
+                    className="button-secondary button-small pencil-suggestion"
+                    onClick={() => {
+                      setSelected(new Set([page.id]));
+                      setStudentId(String(suggested.student_id));
+                    }}
+                  >
+                    {t("scans.selectSuggested", {
+                      name: suggested.display_name ?? suggested.code,
+                    })}
+                  </button>
+                );
+              })()}
+            {ready && (
+              <CheckHeader
+                page={page}
+                examId={examId}
+                onDone={() => {
+                  setSelected(new Set());
+                  setStudentId("");
+                  onChange();
+                }}
+              />
+            )}
             {page.state === "discarded" ? (
               <button
                 type="button"

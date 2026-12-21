@@ -6,10 +6,11 @@
 - Jobs left "running" by a worker that died (stale heartbeat) are put back in the queue.
 """
 
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, select, update
+from sqlalchemy import ColumnElement, CursorResult, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.clock import utcnow
@@ -51,6 +52,17 @@ def enqueue(
     db.add(job)
     db.flush()
     return job
+
+
+def retire_keys(db: Session, keys: Iterable[str], prefixes: Iterable[str] = ()) -> None:
+    """Free the keys of jobs whose subject was deleted. SQLite reuses the id of a deleted last
+    row, so a new document, script or page could otherwise match its predecessor's finished job
+    and never run (D-078). The job rows stay, renamed, as history."""
+    conditions: list[ColumnElement[bool]] = [Job.idempotency_key.in_(list(keys))]
+    conditions += [Job.idempotency_key.startswith(p, autoescape=True) for p in prefixes]
+    for job in db.scalars(select(Job).where(or_(*conditions))):
+        job.idempotency_key = f"{job.idempotency_key}#retired-{job.id}"[-100:]
+    db.flush()
 
 
 def claim_next(db: Session, worker_id: str, now: datetime | None = None) -> Job | None:

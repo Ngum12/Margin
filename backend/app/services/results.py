@@ -15,10 +15,12 @@ from sqlalchemy.orm import Session
 
 from app.ai.validation import evidence_is_quoted
 from app.db.models import (
+    AnswerSheet,
     ErrorCategory,
     Exam,
     Page,
     PageState,
+    PaperBox,
     Question,
     QuestionComment,
     Script,
@@ -61,6 +63,7 @@ class QuestionResult:
 class ResultPage:
     page: Page
     text: str
+    question_ids: frozenset[int] = frozenset()
 
 
 @dataclass
@@ -121,6 +124,30 @@ def script_results(
     }
     tested = test_model_scripts(db, [s.id for s in scripts])
     models = marker_models(db, [s.id for s in scripts])
+    # Use the exact issued sheet, never scan order or a guessed handwriting location.
+    questions_by_sheet: dict[tuple[int, int], set[int]] = {}
+    if with_pages:
+        for sid, page_id, qid in db.execute(
+            select(Script.id, Page.id, PaperBox.question_id)
+            .select_from(Script)
+            .join(Page, Page.script_id == Script.id)
+            .join(AnswerSheet, Page.answer_sheet_id == AnswerSheet.id)
+            .join(
+                PaperBox,
+                (PaperBox.exam_id == AnswerSheet.exam_id)
+                & (PaperBox.page_number == AnswerSheet.page_number),
+            )
+            .where(
+                Script.exam_id == exam.id,
+                AnswerSheet.exam_id == exam.id,
+                AnswerSheet.student_id == Script.student_id,
+                AnswerSheet.layout == "paper",
+                AnswerSheet.active.is_(True),
+                Page.state == PageState.ASSIGNED,
+                Page.is_cover.is_(False),
+            )
+        ):
+            questions_by_sheet.setdefault((sid, page_id), set()).add(qid)
     results = []
     for script in scripts:
         question_results = []
@@ -152,7 +179,13 @@ def script_results(
                 if page.state != PageState.ASSIGNED:
                     continue
                 found = transcripts.current(transcripts.page_versions(db, page.id))
-                result.pages.append(ResultPage(page, found.text if found else ""))
+                result.pages.append(
+                    ResultPage(
+                        page,
+                        found.text if found else "",
+                        frozenset(questions_by_sheet.get((script.id, page.id), set())),
+                    )
+                )
         results.append(result)
     results.sort(key=lambda r: r.script.student.code)
     return results

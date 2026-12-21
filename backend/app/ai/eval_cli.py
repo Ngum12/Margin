@@ -13,6 +13,7 @@ Marking is evaluated twice when expected marks are given: on the model's own tra
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -86,6 +87,14 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         default=[],
         metavar="SUBJECT:ORIENTATION:IMAGE",
         help="an extra page with a known orientation, e.g. chemistry:upside_down:page.jpg",
+    )
+    parser.add_argument(
+        "--paper-boxes",
+        type=Path,
+        help=(
+            "answer-box file of a Margin question paper (downloaded from the paper builder): "
+            "pages named pageN are read box by box, as in Margin"
+        ),
     )
     parser.add_argument("--report", type=Path, help="write a JSON report here")
     parser.add_argument(
@@ -278,6 +287,35 @@ def _report(runs: list[ModelRun], settings: Settings) -> dict[str, Any]:
     }
 
 
+def paper_box_preparer(boxes_file: Path, work_dir: Path) -> Callable[[Path], Path]:
+    """Read pages box by box, as Margin does for its question papers (D-077). A page whose
+    codes cannot be found is read whole, as in Margin."""
+    import re
+
+    from PIL import Image
+
+    from app.services.box_reading import Box, compose
+
+    data = json.loads(boxes_file.read_text(encoding="utf-8"))
+    pages = {int(number): [Box(**box) for box in boxes] for number, boxes in data["pages"].items()}
+
+    def prepare(image: Path) -> Path:
+        found = re.search(r"(\d+)", image.stem)
+        boxes = pages.get(int(found.group(1))) if found else None
+        if not boxes:
+            return image
+        with Image.open(image) as source:
+            composite = compose(source.convert("RGB"), boxes, None)
+        if composite is None:
+            return image
+        target = work_dir / f"{abs(hash(image.resolve()))}.png"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        composite.save(target)
+        return target
+
+    return prepare
+
+
 def _orientation_pages(
     args: argparse.Namespace, scripts: dict[str, list[Any]]
 ) -> list[OrientationPage]:
@@ -349,6 +387,10 @@ def run(args: argparse.Namespace) -> int:
         read_prefix = (
             f"{model}|{reader.model.version}|{reader.prompt_version}|{_call_settings(settings)}"
         )
+        prepare = None
+        if args.paper_boxes:
+            prepare = paper_box_preparer(args.paper_boxes, settings.data_dir / "eval-boxes")
+            read_prefix += "|boxes"
         print(f"\n== {model} ({reader.model.version}), prompt {reader.prompt_version}", flush=True)
         reading = evaluate(
             reader,
@@ -357,6 +399,7 @@ def run(args: argparse.Namespace) -> int:
             progress=lambda m: print(m, flush=True),
             cache=cache,
             cache_prefix=read_prefix,
+            prepare=prepare,
         )
         orientation = None
         if orientation_pages:

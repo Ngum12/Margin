@@ -18,7 +18,7 @@ from app.ai.prompts import load_prompt
 from app.ai.types import ModelOutputInvalidError
 from app.clock import utcnow
 from app.config import Settings
-from app.db.models import ExamStatus, JobType, SchemeDocument, SchemeLibrary, User
+from app.db.models import Exam, ExamStatus, JobType, SchemeDocument, SchemeLibrary, User
 from app.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.pdf.runner import render_pdf
 from app.schemas.common import ApiModel
@@ -136,6 +136,17 @@ def extract(factory: sessionmaker[Session], settings: Settings, payload: dict[st
                 text = ""
             if len(text) > MAX_TEXT:
                 raise ValueError("text_size")
+            if item.kind == "question_paper" and text and _questions_by_rules(item, text):
+                audit.record(
+                    db,
+                    actor=None,
+                    entity_type="scheme_document",
+                    entity_id=item.id,
+                    action="extracted",
+                    new_value={"method": "rules"},
+                )
+                db.commit()
+                return
             if settings.ai_backend == "mock":
                 # Never invent a model-extracted scheme in demonstrations.
                 item.text = text
@@ -179,7 +190,26 @@ def extract(factory: sessionmaker[Session], settings: Settings, payload: dict[st
                 text = "\n\n".join(texts)
             item.text = text
             db.commit()
-            if item.kind == "scheme":
+            if item.kind == "question_paper" and _questions_by_rules(item, text):
+                db.commit()
+                return
+            if item.kind in ("question_paper", "scheme_draft"):
+                if len(text) > 24_000:
+                    item.status, item.error = "manual", "scheme.document_long"
+                    db.commit()
+                    return
+                task = load_prompt(
+                    "paper_extract" if item.kind == "question_paper" else "scheme_draft"
+                )
+                item.prompt_version = task.version
+                raw = client.chat_json(
+                    model.name, task.render(document=text), MarkSchemeIn.model_json_schema()
+                )
+                drafted = MarkSchemeIn.model_validate_json(raw)
+                if item.kind == "scheme_draft":
+                    drafted = _keep_questions(db, item.exam_id, drafted)
+                item.proposal = drafted.model_dump()
+            elif item.kind == "scheme":
                 if len(text) > 24_000:
                     # Do not silently truncate a long scheme to the model context window.
                     item.status, item.error = "manual", "scheme.document_long"
@@ -209,6 +239,40 @@ def extract(factory: sessionmaker[Session], settings: Settings, payload: dict[st
             item = db.get_one(SchemeDocument, int(payload["document_id"]))
             item.status, item.error = "failed", "scheme.document_unreadable"
             db.commit()
+
+
+def _questions_by_rules(item: SchemeDocument, text: str) -> bool:
+    """Question papers whose text the rules can split need no model (services.paper_text)."""
+    from app.services.paper_text import parse
+
+    drafted = parse(text)
+    if not drafted.questions:
+        return False
+    item.text = text
+    item.proposal = drafted.model_dump()
+    item.status, item.error = "ready", None
+    item.model_name, item.model_version, item.prompt_version = "rules", "1", "paper-rules-1"
+    item.extracted_at = utcnow()
+    return True
+
+
+def _keep_questions(db: Session, exam_id: int, drafted: MarkSchemeIn) -> MarkSchemeIn:
+    """A drafted scheme keeps the teacher's questions exactly (wording, marks, layout); only the
+    points come from the model. Questions it left out keep no points (review blocks)."""
+    exam = db.get_one(Exam, exam_id)
+    points = {q.label: q for q in drafted.questions}
+    questions = []
+    for question in scheme_of(exam).questions:
+        found = points.get(question.label)
+        questions.append(
+            question.model_copy(
+                update={
+                    "points": found.points if found else [],
+                    "groups": found.groups if found else [],
+                }
+            )
+        )
+    return MarkSchemeIn(questions=questions)
 
 
 def save_library(db: Session, actor: User, exam_id: int) -> SchemeLibrary:

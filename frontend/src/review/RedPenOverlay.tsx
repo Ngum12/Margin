@@ -12,12 +12,14 @@ import type { RedPenMark } from "../api/types";
 export function PageOverlay({
   marks,
   evidence,
+  onSelect,
   width,
   height,
   rotation,
 }: {
   marks: RedPenMark[] | undefined;
   evidence: RedPenMark[];
+  onSelect?: ((mark: RedPenMark) => void) | undefined;
   width: number; // stored image size in pixels
   height: number;
   rotation: number; // clockwise degrees applied to show the page upright
@@ -60,12 +62,33 @@ export function PageOverlay({
         {marks && marks.length > 0 && (
           <g data-testid="red-pen">
             {marks.map((mark, index) => (
-              <RedPenShape
+              // Undecided AI proposals are drawn in pencil; the teacher's decisions in red pen.
+              <g
                 key={`${mark.kind}-${String(index)}`}
-                mark={mark}
-                w={uprightW}
-                h={uprightH}
-              />
+                className={mark.pending ? "pen-pencil" : undefined}
+                style={
+                  onSelect && mark.question_id != null
+                    ? { pointerEvents: "all", cursor: "pointer" }
+                    : undefined
+                }
+                onPointerDown={(event) => {
+                  if (onSelect && mark.question_id != null) event.stopPropagation();
+                }}
+                onClick={() => {
+                  if (mark.question_id != null) onSelect?.(mark);
+                }}
+              >
+                {onSelect && mark.point_id != null && (
+                  <rect
+                    x={mark.x * uprightW - mark.size * uprightH * 0.1}
+                    y={(mark.y - mark.size * 0.68) * uprightH}
+                    width={mark.size * uprightH * 1.1}
+                    height={mark.size * uprightH * 1.2}
+                    fill="transparent"
+                  />
+                )}
+                <RedPenShape mark={mark} w={uprightW} h={uprightH} />
+              </g>
             ))}
           </g>
         )}
@@ -78,7 +101,7 @@ function RedPenShape({ mark, w, h }: { mark: RedPenMark; w: number; h: number })
   const x = mark.x * w;
   const y = mark.y * h;
   const s = mark.size * h;
-  const opacity = mark.pending ? 0.4 : 1;
+  const opacity = mark.pending ? 0.85 : 1;
   const stroke = {
     stroke: "currentColor",
     strokeWidth: Math.max(2, s * 0.085),

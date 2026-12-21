@@ -38,8 +38,10 @@ from app.errors import ConflictError, NotFoundError
 from app.pdf.runner import RenderError, render_pdf
 from app.services import audit, jobs, page_check
 from app.services.access import get_visible_exam, visible_exams
+from app.services.ai_marking import mark_key, transcribe_key
 from app.services.roster import class_students, eligible_student, exam_students
 from app.services.splitting import SheetOwner, place_pages
+from app.sheets.tokens import parse_payload
 
 logger = logging.getLogger(__name__)
 
@@ -147,6 +149,12 @@ def _clear_previous_attempt(db: Session, upload: Upload) -> None:
             select(Page.script_id).where(Page.upload_id == upload.id, Page.script_id.is_not(None))
         )
     )
+    page_ids = list(db.scalars(select(Page.id).where(Page.upload_id == upload.id)))
+    jobs.retire_keys(
+        db,
+        [f"identify-candidate:page:{i}" for i in page_ids],
+        [f"transcribe-page:{i}:" for i in page_ids],
+    )
     db.execute(delete(Page).where(Page.upload_id == upload.id))
     db.flush()
     for script_id in script_ids:
@@ -155,8 +163,13 @@ def _clear_previous_attempt(db: Session, upload: Upload) -> None:
         )
         script = db.get(Script, script_id)
         if script is not None and not remaining and script.status == ScriptStatus.WAITING:
-            db.delete(script)
+            _delete_script(db, script)
     db.flush()
+
+
+def _delete_script(db: Session, script: Script) -> None:
+    jobs.retire_keys(db, [transcribe_key(script.id), mark_key(script.id)])
+    db.delete(script)
 
 
 def _script_for(db: Session, exam_id: int, student_id: int) -> Script:
@@ -212,7 +225,9 @@ def process_upload(factory: sessionmaker[Session], settings: Settings, upload_id
         )
         owners.update(
             {
-                s.token: SheetOwner(s.exam_id, s.student_id, s.page_number, s.id)
+                s.token: SheetOwner(
+                    s.exam_id, s.student_id, s.page_number, s.id, master=s.layout == "master"
+                )
                 for s in db.scalars(
                     select(AnswerSheet).where(
                         AnswerSheet.token.in_(tokens), AnswerSheet.active.is_(True)
@@ -277,6 +292,16 @@ def process_upload(factory: sessionmaker[Session], settings: Settings, upload_id
             db.flush()
             rows[placement.index] = page
 
+        for page in rows.values():
+            if page.unassigned_reason == UnassignedReason.CANDIDATE_NUMBER:
+                jobs.enqueue(
+                    db,
+                    JobType.IDENTIFY_CANDIDATE,
+                    {"page_id": page.id},
+                    f"identify-candidate:page:{page.id}",
+                    max_attempts=settings.job_max_attempts,
+                    requeue=True,
+                )
         assigned = sum(1 for p in rows.values() if p.state == PageState.ASSIGNED)
         if assigned:
             exam = db.get(Exam, exam_id)
@@ -467,6 +492,124 @@ def _exam_pages(db: Session, actor: User, exam_id: int, page_ids: list[int]) -> 
     return _ExamPages(exam, pages)
 
 
+_RECOVERABLE = {
+    UnassignedReason.QR_DAMAGED,
+    UnassignedReason.QR_UNREADABLE,
+    UnassignedReason.FOLLOWS_UNASSIGNED_COVER,
+    UnassignedReason.BEFORE_FIRST_COVER,
+}
+
+
+def header_token(db: Session, page: Page) -> str | None:
+    """Preview only a held page, with the same crop as its next identification job."""
+    if page.state != PageState.UNASSIGNED:
+        raise NotFoundError("Page")
+    if page.unassigned_reason in _RECOVERABLE and page.answer_sheet_id is None:
+        return None
+    if page.unassigned_reason == UnassignedReason.CANDIDATE_NUMBER and page.answer_sheet_id:
+        sheet = db.get(AnswerSheet, page.answer_sheet_id)
+        if (
+            sheet
+            and sheet.active
+            and sheet.layout == "master"
+            and sheet.exam_id == page.upload.exam_id
+        ):
+            return sheet.token
+    raise NotFoundError("Page")
+
+
+def reread_candidate(
+    db: Session,
+    actor: User,
+    exam_id: int,
+    page_id: int,
+    code: str | None,
+    page_number: int | None,
+    settings: Settings,
+) -> None:
+    """Recover a single unassigned master. Never replace a known link or place a retry."""
+    found = _exam_pages(db, actor, exam_id, [page_id])
+    page = found.pages[0]
+    if (
+        found.exam.status in (ExamStatus.DRAFT, ExamStatus.COMPLETED)
+        or found.exam.released_at
+        or page.script_id is not None
+    ):
+        raise ConflictError("Exam must be ready", code="exam.sheets_need_ready")
+    current = header_token(db, page)
+    key = f"identify-candidate:page:{page.id}"
+    prior = db.scalar(select(Job).where(Job.idempotency_key == key))
+    if prior and prior.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+        raise ConflictError("Identification in progress", code="scan.read_busy")
+    previous = page.unassigned_reason
+    if current is None:
+        # The register code and a bare token are insufficient. Require the complete
+        # checked page code plus an independently entered printed page number.
+        token = parse_payload((code or "").strip().upper()).token
+        sheet = (
+            db.scalar(
+                select(AnswerSheet).where(
+                    AnswerSheet.exam_id == exam_id,
+                    AnswerSheet.active.is_(True),
+                    AnswerSheet.layout == "master",
+                    AnswerSheet.token == token,
+                    AnswerSheet.page_number == page_number,
+                    AnswerSheet.student_id.is_(None),
+                )
+            )
+            if token and page_number
+            else None
+        )
+        if sheet is None:
+            raise ConflictError("Check the issued code and page", code="scan.master_mismatch")
+        page.answer_sheet_id = sheet.id
+        page.is_cover = False
+        page.related_page_id = None
+        page.unassigned_reason = UnassignedReason.CANDIDATE_NUMBER
+        # No other page gets a new identity or follows this page on a later selection.
+        for child in db.scalars(
+            select(Page).where(
+                Page.upload_id == page.upload_id,
+                Page.related_page_id == page.id,
+                Page.state == PageState.UNASSIGNED,
+                Page.unassigned_reason == UnassignedReason.FOLLOWS_UNASSIGNED_COVER,
+            )
+        ):
+            child.related_page_id = None
+            child.unassigned_reason = UnassignedReason.BEFORE_FIRST_COVER
+    elif code is not None or page_number is not None:
+        raise ConflictError("Cannot override a linked page", code="scan.master_mismatch")
+    page.identification_model = None
+    page.identification_note = None
+    page.suggested_student_id = None
+    if settings.ai_backend == "mock":
+        page.identification_note = "manual_review"
+    else:
+        job = jobs.enqueue(
+            db,
+            JobType.IDENTIFY_CANDIDATE,
+            {"page_id": page.id},
+            key,
+            max_attempts=settings.job_max_attempts,
+            requeue=True,
+        )
+        # Reused jobs retain their previous payload unless explicitly replaced.
+        job.payload = {"page_id": page.id, "review_only": True}
+    page_check.clear_check(found.exam)
+    audit.record(
+        db,
+        actor=actor,
+        entity_type="page",
+        entity_id=page.id,
+        action="reread_candidate",
+        new_value={
+            "previous_reason": previous,
+            "sheet_id": page.answer_sheet_id,
+            "review_only": True,
+        },
+    )
+
+
 def pages_mutable(db: Session, script: Script) -> bool:
     return script.status == ScriptStatus.WAITING and not db.scalar(
         select(Job.id)
@@ -514,6 +657,13 @@ def assign_pages(
     position = _next_position(db, script.id)
     for page in found.pages:
         sheet = db.get(AnswerSheet, page.answer_sheet_id) if page.answer_sheet_id else None
+        if sheet and sheet.layout == "master":
+            if sheet.exam_id != found.exam.id:
+                raise ConflictError("QR belongs to another exam", code="sheets.wrong_student")
+            from app.services.papers import student_sheet
+
+            sheet = student_sheet(db, sheet, student)
+            page.answer_sheet_id = sheet.id
         if sheet:
             if sheet.exam_id != found.exam.id or (
                 sheet.student_id is not None and sheet.student_id != student.id
@@ -552,6 +702,43 @@ def assign_pages(
     return script
 
 
+def place_master_page(db: Session, page: Page, exam: Exam, student: Student) -> Script:
+    """Place a photocopied page whose candidate number and name agree (services.candidates).
+    Raises ConflictError when it cannot be placed; the page then stays in the tray."""
+    from app.services.papers import student_sheet
+
+    if not eligible_student(exam, student):
+        raise ConflictError("Not on this register", code="sheets.wrong_student")
+    if db.scalar(
+        select(ExamAbsence.id).where(
+            ExamAbsence.exam_id == exam.id, ExamAbsence.student_id == student.id
+        )
+    ):
+        raise ConflictError("Resolve absence first", code="hardware.absent_has_scan")
+    master = db.get_one(AnswerSheet, page.answer_sheet_id)
+    script = _script_for(db, exam.id, student.id)
+    if not pages_mutable(db, script):
+        raise ConflictError("Script locked", code="script.locked")
+    copy = student_sheet(db, master, student)
+    if db.scalar(
+        select(Page.id).where(
+            Page.script_id == script.id,
+            Page.position == copy.page_number,
+            Page.state == PageState.ASSIGNED,
+        )
+    ):
+        if master.spare:
+            copy.active = False
+        raise ConflictError("Page already received", code="sheets.duplicate_page")
+    page.answer_sheet_id = copy.id
+    page.state = PageState.ASSIGNED
+    page.script_id = script.id
+    page.position = copy.page_number
+    page.unassigned_reason = None
+    page_check.clear_check(exam)
+    return script
+
+
 def unassign_pages(db: Session, actor: User, exam_id: int, page_ids: list[int]) -> None:
     found = _exam_pages(db, actor, exam_id, page_ids)
     scripts: dict[int, Script] = {}
@@ -567,6 +754,16 @@ def unassign_pages(db: Session, actor: User, exam_id: int, page_ids: list[int]) 
         page.state = PageState.UNASSIGNED
         page.script_id = None
         page.position = None
+        copy = db.get(AnswerSheet, page.answer_sheet_id) if page.answer_sheet_id else None
+        if copy is not None:
+            from app.services.papers import master_for
+
+            master = master_for(db, copy)
+            if master is not None:
+                # A photocopied page: free it for any student again.
+                page.answer_sheet_id = master.id
+                if master.spare:
+                    copy.active = False
         audit.record(
             db,
             actor=actor,
@@ -579,7 +776,7 @@ def unassign_pages(db: Session, actor: User, exam_id: int, page_ids: list[int]) 
     for script in scripts.values():
         _compact_positions(db, script)
         if not script.pages:
-            db.delete(script)
+            _delete_script(db, script)
 
 
 def discard_pages(db: Session, actor: User, exam_id: int, page_ids: list[int]) -> None:

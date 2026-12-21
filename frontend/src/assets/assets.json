@@ -1,16 +1,5 @@
 [
   {
-    "name": "Literata (web)",
-    "version": "3.103",
-    "licence": "OFL-1.1",
-    "kind": "font",
-    "licence_file": "fonts/OFL-Literata.txt",
-    "source": "https://github.com/googlefonts/literata/releases/tag/3.103 (3.103.zip, fonts/webfonts/Literata-SemiBold.woff2)",
-    "files": {
-      "fonts/Literata-SemiBold.woff2": "9a2d0ab6b769f6c6571468ce0465d70d37522f3dd9adb9704eb98c9b0d164511"
-    }
-  },
-  {
     "name": "Atkinson Hyperlegible Next (web)",
     "version": "googlefonts/atkinson-hyperlegible-next 7925f50",
     "licence": "OFL-1.1",

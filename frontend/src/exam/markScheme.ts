@@ -1,7 +1,14 @@
 // Mark scheme editor model. Validation mirrors backend/app/services/mark_scheme.py and uses the
 // same issue codes, so teachers see problems while typing. The server remains authoritative.
 
-import type { ExamDetail, Issue, MarkSchemeInput, PointRules, PointGroup } from "../api/types";
+import type {
+  AnswerSpace,
+  ExamDetail,
+  Issue,
+  MarkSchemeInput,
+  PointRules,
+  PointGroup,
+} from "../api/types";
 
 export const MAX_LABEL_LENGTH = 20;
 export const MAX_MARKS_PER_ITEM = 100;
@@ -16,6 +23,21 @@ export interface DraftPoint {
   alternatives: string; // one per line
 }
 
+/** How the question is printed on a question paper (D-077). */
+export interface QuestionLayout {
+  section: string;
+  answer_space: AnswerSpace;
+  answer_lines: number;
+  figure: string | null;
+}
+
+export const DEFAULT_LAYOUT: QuestionLayout = {
+  section: "",
+  answer_space: "lines",
+  answer_lines: 6,
+  figure: null,
+};
+
 export interface DraftQuestion {
   groups?: PointGroup[] | undefined;
   key: string;
@@ -23,6 +45,7 @@ export interface DraftQuestion {
   prompt_text: string;
   max_marks: string;
   points: DraftPoint[];
+  layout: QuestionLayout;
 }
 
 export interface Report {
@@ -42,7 +65,14 @@ export function emptyPoint(): DraftPoint {
 }
 
 export function emptyQuestion(label = ""): DraftQuestion {
-  return { key: newKey(), label, prompt_text: "", max_marks: "1", points: [emptyPoint()] };
+  return {
+    key: newKey(),
+    label,
+    prompt_text: "",
+    max_marks: "1",
+    points: [emptyPoint()],
+    layout: { ...DEFAULT_LAYOUT },
+  };
 }
 
 /** Whole number from user input, or null if it is not one. */
@@ -65,6 +95,12 @@ export function fromScheme(scheme: MarkSchemeInput): DraftQuestion[] {
     label: q.label,
     prompt_text: q.prompt_text,
     max_marks: String(q.max_marks),
+    layout: {
+      section: q.section ?? "",
+      answer_space: q.answer_space ?? "lines",
+      answer_lines: q.answer_lines ?? DEFAULT_LAYOUT.answer_lines,
+      figure: q.figure ?? null,
+    },
     points: q.points.map((p) => ({
       key: newKey(),
       rules: p.rules,
@@ -87,6 +123,10 @@ export function toScheme(questions: DraftQuestion[]): MarkSchemeInput {
       label: q.label.trim(),
       prompt_text: q.prompt_text.trim(),
       max_marks: parseWholeNumber(q.max_marks) ?? 0,
+      section: q.layout.section.trim(),
+      answer_space: q.layout.answer_space,
+      answer_lines: q.layout.answer_lines,
+      figure: q.layout.figure,
       points: q.points.map((p) => ({
         ...(p.rules
           ? { rules: { ...p.rules, reject: p.rules.reject.map((x) => x.trim()).filter(Boolean) } }

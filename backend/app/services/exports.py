@@ -1,7 +1,7 @@
 """Exports (Phase 5) and the export guard (Phase 4).
 
 Every export takes its scripts from ``exportable_scripts`` or checks ``require_confirmed``:
-nothing a teacher has not confirmed can ever be exported (brief, non-negotiable). Every export is
+Automatic results are labelled and excluded from training archives. Every export is
 audited. Files are written under MARGIN_DATA_DIR and served only through authenticated endpoints.
 """
 
@@ -46,7 +46,11 @@ def exportable_scripts(db: Session, exam: Exam) -> list[Script]:
     return list(
         db.scalars(
             select(Script)
-            .where(Script.exam_id == exam.id, Script.status == ScriptStatus.CONFIRMED)
+            .where(
+                Script.exam_id == exam.id,
+                Script.status == ScriptStatus.CONFIRMED,
+                Script.confirmed_at.is_not(None),
+            )
             .order_by(Script.id)
         )
     )
@@ -185,7 +189,12 @@ def dataset_preview(db: Session, actor: User) -> list[ConsentCount]:
             db.execute(
                 select(Student.training_consent, func.count())
                 .join(Script, Script.student_id == Student.id)
-                .where(Script.exam_id == exam.id, Script.status == ScriptStatus.CONFIRMED)
+                .where(
+                    Script.exam_id == exam.id,
+                    Script.status == ScriptStatus.CONFIRMED,
+                    Script.confirmed_at.is_not(None),
+                    Script.automatic.is_(False),
+                )
                 .group_by(Student.training_consent)
             ).all()
         )
@@ -202,7 +211,9 @@ def consented_scripts(db: Session, exam: Exam) -> list[Script]:
     school = db.get(School, exam.school_class.school_id)
     if not school or not school.portal_settings.get("training_consent", False):
         return []
-    return [s for s in exportable_scripts(db, exam) if s.student.training_consent]
+    return [
+        s for s in exportable_scripts(db, exam) if not s.automatic and s.student.training_consent
+    ]
 
 
 def request_dataset(
@@ -288,11 +299,19 @@ def _finish(db: Session, export: Export, path: Path, relative: str) -> None:
 
 
 def build_class_pdf(db: Session, export: Export, settings: Settings) -> None:
-    exam = db.get(Exam, export.exam_id) if export.exam_id else None
     user = db.get(User, export.requested_by_id)
-    if exam is None or user is None:  # pragma: no cover
-        return
-    results = script_results(db, exam, exportable_scripts(db, exam), with_pages=True)
+    if (
+        user is None
+        or not user.is_active
+        or user.school_id != export.school_id
+        or export.exam_id is None
+    ):
+        raise NotFoundError("Requester")
+    exam = get_visible_exam(db, user, export.exam_id)
+    scripts = exportable_scripts(db, exam)
+    if not scripts:
+        raise ConflictError("No confirmed scripts to export", code="export.nothing_confirmed")
+    results = script_results(db, exam, scripts, with_pages=True)
     _add_red_pen(db, results, settings, export.language)
     path, relative = _target(export, settings)
     with path.open("wb") as out:
@@ -303,14 +322,16 @@ def build_class_pdf(db: Session, export: Export, settings: Settings) -> None:
 
 def build_dataset(db: Session, export: Export, exam_ids: list[int], settings: Settings) -> None:
     user = db.get(User, export.requested_by_id)
-    if user is None or not user.is_active or not user.is_admin:
+    if (
+        user is None
+        or not user.is_active
+        or not user.is_admin
+        or user.school_id != export.school_id
+    ):
         raise NotFoundError("Requester")
     if not user.school.portal_settings.get("training_consent", False):
         raise ConflictError("School consent withdrawn", code="export.school_consent")
-    exams = [
-        (exam, consented_scripts(db, exam))
-        for exam in db.scalars(select(Exam).where(Exam.id.in_(exam_ids)).order_by(Exam.id))
-    ]
+    exams = [(exam, consented_scripts(db, exam)) for exam in _dataset_exams(db, user, exam_ids)]
     path, relative = _target(export, settings)
     counts = write_dataset(db, [(e, s) for e, s in exams if s], settings.data_dir, path)
     export.anonymised = True

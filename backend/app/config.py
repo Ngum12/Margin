@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     # orientation evaluation. Re-enable only for a model that passes `evaluate --orientation`.
     orientation_check: Literal["reader", "off"] = "off"
     orientation_min_confidence: float = Field(default=0.8, ge=0.5, le=1.0)
+    # Question papers (D-077): read only the answer boxes, each under its question label, when
+    # both codes on the page are found; otherwise the whole page (header masked) is read.
+    paper_box_reading: bool = True
     # Mock models only: artificial delay per call in seconds (demos and tests).
     mock_delay_seconds: float = Field(default=0.0, ge=0)
 

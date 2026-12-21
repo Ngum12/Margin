@@ -49,9 +49,10 @@ from app.db.models import (
     TranscriptionSource,
 )
 from app.marks import to_half_marks
-from app.services import audit, exports, jobs, transcripts, uploads
+from app.services import audit, exports, jobs, stacks, transcripts, uploads, vision
 from app.services.ai_marking import exam_spec, mark_key, update_exam_progress
 from app.services.answer_sheets import require_complete
+from app.services.candidates import identify as identify_candidate
 from app.services.identification import identify_spare
 from app.services.roster import extract as extract_roster
 from app.services.scheme_documents import extract as extract_scheme
@@ -410,11 +411,16 @@ def mark_script(
         db.commit()
         texts = _latest_texts(db, _answer_pages(db, script))
         transcription = AiTranscription(texts, marker.model, marker.prompt_version, utcnow())
-        spec = exam_spec(exam, _curriculum(db, exam))
+        use_vision = settings.ai_backend == "ollama"
+        spec = exam_spec(exam, _curriculum(db, exam), visual=use_vision)
+        questions = {q.id: q for q in exam.questions}
         timer = _QuestionTimer(db, script, marker.model.name)
         failures = False
         try:
             for number, question in enumerate(spec.questions, start=1):
+                original = questions[question.id]
+                visual = use_vision and vision.needs_image(original)
+                version = vision.VERSION if visual else marker.prompt_version
                 expected = {p.id for p in question.points}
                 done = set(
                     db.scalars(
@@ -423,7 +429,7 @@ def mark_script(
                             MarkDecision.mark_scheme_point_id.in_(expected),
                             MarkDecision.model_name == marker.model.name,
                             MarkDecision.model_version == marker.model.version,
-                            MarkDecision.prompt_version == marker.prompt_version,
+                            MarkDecision.prompt_version == version,
                             MarkDecision.ai_run == script.ai_run,
                         )
                     )
@@ -432,7 +438,23 @@ def mark_script(
                     continue
                 timer.next_question(number, len(spec.questions))
                 marker.on_question = None
-                proposal = marker.mark(transcription, ExamSpec(spec.subject, (question,)))
+                if visual:
+                    try:
+                        proposal = vision.assess(
+                            db,
+                            settings,
+                            script,
+                            original,
+                            ExamSpec(spec.subject, (question,)),
+                            marker.model,
+                        )
+                    except (ModelOutputInvalidError, OSError):
+                        # No guesses from the transcription for an unseen drawing.
+                        # Leave the affected question open and finish the other ones.
+                        logger.warning("Visual review required for question %s", question.id)
+                        continue
+                else:
+                    proposal = marker.mark(transcription, ExamSpec(spec.subject, (question,)))
                 for result in proposal.questions:
                     for point in result.points:
                         if point.point_id in done:
@@ -462,6 +484,11 @@ def mark_script(
             _flag_manual(db, script, "ai.marker_invalid_output")
         else:
             script.status = ScriptStatus.AI_MARKED
+            try:
+                with db.begin_nested():
+                    stacks.finish(db, exam, script, settings)
+            except Exception:
+                logger.exception("Automatic return held for script %s", script.id)
         db.commit()
         update_exam_progress(db, script.exam_id)
         db.commit()
@@ -507,6 +534,7 @@ HANDLERS = {
     JobType.EXTRACT_ROSTER: extract_roster,
     JobType.EXTRACT_SCHEME: extract_scheme,
     JobType.IDENTIFY_SPARE: identify_spare,
+    JobType.IDENTIFY_CANDIDATE: identify_candidate,
     JobType.PROCESS_UPLOAD: process_upload,
     JobType.TRANSCRIBE_SCRIPT: transcribe_script,
     JobType.MARK_SCRIPT: mark_script,

@@ -98,6 +98,7 @@ function ExamSetupLoaded({
                 }}
               />
               <MarkSchemeEditor
+                examId={exam.id}
                 questions={questions}
                 issues={[...report.blocking, ...report.readiness, ...report.notices]}
                 onChange={edit}

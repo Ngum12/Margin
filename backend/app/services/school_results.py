@@ -20,7 +20,7 @@ def safe_cell(value: str) -> str:
 
 def excel(db: Session, actor: User, exam_id: int) -> bytes:
     from openpyxl import Workbook
-    from openpyxl.styles import Font
+    from openpyxl.styles import Alignment, Font, PatternFill
 
     found = exam_results(db, actor, exam_id)
     french = actor.preferred_language.value == "fr"
@@ -33,7 +33,7 @@ def excel(db: Session, actor: User, exam_id: int) -> bytes:
         "Matière" if french else "Subject",
         "Trimestre" if french else "Term",
         "Date",
-        *[q.label for q in found.questions],
+        *[safe_cell(q.label) for q in found.questions],
         "Total",
         "Maximum",
         "%",
@@ -66,6 +66,8 @@ def excel(db: Session, actor: User, exam_id: int) -> bytes:
             if confirmed
             else ("En attente" if french else "Pending")
         )
+        if result and confirmed and result.script.automatic:
+            status = "Automatique" if french else "Automatic"
         sheet.append(
             [
                 safe_cell(student.code),
@@ -80,6 +82,53 @@ def excel(db: Session, actor: User, exam_id: int) -> bytes:
                 status,
             ]
         )
+    sheet.sheet_view.showGridLines = False
+    sheet.row_dimensions[1].height = 28
+    for cell in sheet[1]:
+        cell.fill = PatternFill("solid", fgColor="332936")
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.alignment = Alignment(vertical="center")
+    for row in sheet.iter_rows(min_row=2):
+        for cell in row:
+            if cell.row % 2 == 0:
+                cell.fill = PatternFill("solid", fgColor="EFF5F1")
+    for cell in sheet[1]:
+        sheet.column_dimensions[cell.column_letter].width = max(
+            12, min(30, len(str(cell.value)) + 5)
+        )
+    summary = book.create_sheet("Analyse" if french else "Teaching focus")
+    summary.sheet_view.showGridLines = False
+    summary.append(
+        [
+            "Question",
+            "Copies" if french else "Scripts",
+            "Moyenne" if french else "Mean",
+            "Maximum",
+            "%",
+            "Zéros" if french else "Zeros",
+        ]
+    )
+    for i, q in enumerate(found.questions):
+        scores = [r.questions[i].final_half for r in found.confirmed]
+        valid = [n / 2 for n in scores if n is not None]
+        mean = sum(valid) / len(valid) if valid else None
+        summary.append(
+            [
+                safe_cell(q.label),
+                len(valid),
+                round(mean, 2) if mean is not None else None,
+                q.max_half_marks / 2,
+                round(200 * mean / q.max_half_marks, 1) if mean is not None else None,
+                valid.count(0),
+            ]
+        )
+    for cell in summary[1]:
+        cell.fill = PatternFill("solid", fgColor="255642")
+        cell.font = Font(bold=True, color="FFFFFF")
+        summary.column_dimensions[cell.column_letter].width = 18
+    summary.row_dimensions[1].height = 28
+    summary.freeze_panes = "B2"
+    summary.auto_filter.ref = summary.dimensions
     sheet.freeze_panes = "C2"
     sheet.auto_filter.ref = sheet.dimensions
     sheet.column_dimensions["B"].width = 30

@@ -55,6 +55,7 @@ class IntakePage(IdMixin, Base):
     answer_sheet_id: Mapped[int | None] = mapped_column(ForeignKey("answer_sheet.id"))
     suggested_student_id: Mapped[int | None] = mapped_column(ForeignKey("student.id"))
     identification_model: Mapped[str | None] = mapped_column(String(100))
+    identification_note: Mapped[str | None] = mapped_column(String(40))
     batch_id: Mapped[int] = mapped_column(ForeignKey("scan_batch.id"), index=True)
     source_index: Mapped[int] = mapped_column(Integer)
     image_path: Mapped[str] = mapped_column(String(500))
@@ -88,3 +89,15 @@ class PrintJob(IdMixin, Base):
     error_code: Mapped[str | None] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
+
+
+class PenRun(Base):
+    """Latest virtual pass for one script. No source images or identity text."""
+
+    __tablename__ = "pen_run"
+    script_id: Mapped[int] = mapped_column(
+        ForeignKey("script.id", ondelete="CASCADE"), primary_key=True
+    )
+    confirmed_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    reason: Mapped[str] = mapped_column(String(32))
+    plan: Mapped[dict[str, Any]] = mapped_column(JSON)

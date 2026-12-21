@@ -107,6 +107,7 @@ export default function StudentPortal() {
             </>
           ) : (
             <>
+              {me.candidate && <CandidateNumber code={me.code} candidate={me.candidate} />}
               <h2>{t("portal.myExams")}</h2>
               {exams.length === 0 && <p>{t("portal.noExams")}</p>}
               <div className="student-exams">
@@ -174,6 +175,43 @@ export default function StudentPortal() {
         </>
       )}
     </section>
+  );
+}
+
+// The number is written on every exam page, so we ask the student to copy it once.
+function CandidateNumber({ code, candidate }: { code: string; candidate: string }) {
+  const { t } = useTranslation();
+  const key = `margin.candidate-copied.${code}`;
+  const [copied, setCopied] = useState(() => {
+    try {
+      return localStorage.getItem(key) === candidate;
+    } catch {
+      return false;
+    }
+  });
+  return (
+    <div className="panel candidate-card">
+      <p className="eyebrow">{t("portal.candidateTitle")}</p>
+      <p className="candidate-number">{candidate}</p>
+      <p>{t("portal.candidateHelp")}</p>
+      {copied ? (
+        <p className="muted">{t("portal.candidateCopied")}</p>
+      ) : (
+        <button
+          className="button-secondary"
+          onClick={() => {
+            try {
+              localStorage.setItem(key, candidate);
+            } catch {
+              // Private windows may block storage; the reminder simply returns next time.
+            }
+            setCopied(true);
+          }}
+        >
+          {t("portal.candidateAcknowledge")}
+        </button>
+      )}
+    </div>
   );
 }
 

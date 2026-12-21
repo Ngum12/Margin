@@ -666,3 +666,122 @@ A fresh isolated Linux installation smoke check ran the documented CLI sequence:
 migrate, create school/admin, seed all three subjects, back up, restore and verify
 SQLite integrity and the three retained exams. Windows Task Scheduler, physical
 SMB/IPP devices and public DNS/TLS are explicitly manual installation acceptance.
+
+## D-076 — The exercise-book identity (2026-12-05)
+
+The owner asked for an identity of Margin's own that explains what it does, instead of a
+generic editorial look. It replaces D-067's studio (aubergine, citron, Literata headlines,
+animated sign-in story and marketing taglines). The new identity follows the exercise book:
+navigation in a left margin divided by a red margin line, blue rules, white sheets, and one
+type family (Atkinson Hyperlegible Next). Undecided AI output is drawn in graphite pencil
+and teacher decisions in red pen, so the state of a mark reads at a glance; previously
+undecided proposals were a faded red. The sign-in page is a cover sheet that explains the
+three steps of the work. The dashboard joins the three stages into one strip and adds a
+tally per exam. Literata is removed from the bundle and the notices; no package was added.
+Only native browser features are used (container queries, view transitions, scroll-driven
+animation, `@starting-style`, `field-sizing`), all with reduced-motion fallbacks.
+The browser test's dashboard heading changed with the English title ("Today's marking").
+
+## D-077 — Question papers, candidate numbers and box reading (2026-12-05)
+
+The owner asked Margin to build the paper students write on, so answers land in known places
+and pages find their student without a printed cover sheet per student.
+
+- **Question paper builder.** Questions in the mark scheme editor gain a section, an answer
+  space (ruled lines, working box, drawing box or none), a line count and an optional figure
+  (PNG/JPEG, re-encoded, stored under `figures/<exam>/`). `app/papers/layout.py` plans the
+  pages and draws them with ReportLab; `app/papers/notation.py` is a small typesetter for
+  subscripts, superscripts, fractions, roots, arrows and Greek letters, with no new package.
+  The preview is the same PDF rendered by the existing render worker (child process).
+- **Two modes.** The default is a *photocopy master*: one shared set of pages whose QR codes
+  name the exam and page only. Students write a candidate number and their name in boxes at
+  the top of each page. *Named papers* print one copy per student with both already filled.
+  The mode cannot change once pages are scanned (`paper.mode_locked`).
+- **Frame.** Each page has two QR codes in opposite corners (either one is enough), the
+  human-readable code under the top one, and a "do not write here" strip at the foot. A
+  continuation sheet (page 0) takes overflow answers.
+- **Candidate numbers.** Each student gets a permanent number per school: four digits and a
+  Luhn check digit (`0147-3`). It is assigned on insert, backfilled by the migration, and
+  printed on sign-in slips and shown in the student portal with an optional "I've copied my
+  number" reminder. The number carries no personal data.
+- **Recognition rule.** The local model reads only the number-and-name strip. A page is
+  placed automatically only when the number is valid, belongs to a student on the exam's
+  register, and the written name agrees (similarity of at least 0.6). Everything else goes to
+  the tray with a suggestion and a reason (`paper.note.*`); a teacher confirms with one click.
+  Names read here are used for this match only and never reach grading inputs or exports.
+  Teachers can also type the code under a QR to find the exam and page.
+- **Box reading.** The two QR centres give a mapping from page millimetres to pixels, so
+  written-answer boxes are cropped and stacked under their question label for the reader.
+  Drawing boxes are excluded and drawing questions are left out of the marker's
+  specification: the teacher marks them. If the mapping fails, the whole page is read as
+  before. `MARGIN_PAPER_BOX_READING=false` turns this off.
+- **Import and drafting.** Pasted or uploaded question papers are split by rules first
+  (numbering, parts, sections, marks in brackets) and only then by the local model. "Draft a
+  mark scheme from my questions" asks the local model for marking points; the teacher's
+  questions are kept and the draft is never confirmed automatically.
+- **Evaluation.** `app.cli evaluate --paper-boxes <boxes.json>` reads with the same box
+  crops (the file is downloadable from the paper panel), cached separately from whole-page
+  transcriptions.
+
+Migration `0f1c5aa16321` adds `paper_box`, the new question, exam, page and intake columns,
+and widens the reason and job-type CHECK constraints; it backfills candidate numbers in
+creation order. An unused rules-only parse endpoint was removed before commit because
+pasted text already goes through document import.
+
+The first full backend run after the model change failed
+`test_every_tray_reason_is_translated`: the new `candidate_number` tray reason had no text
+yet. The translations were added; the test is unchanged. During development, `\degC` printed
+as "degC" because commands matched the first entry rather than the longest; matching is now
+longest-prefix and covered by a test.
+
+Building the pilot papers end to end on a running copy showed two layout faults the tests had
+not covered: a drawing box split across two pages (empty unboxed space, then the box marked
+"continued"), and a section heading left at the foot of a page while its question moved on.
+Drawing boxes and answers up to ten lines now stay with their question, longer answers split
+only with at least three lines on each page, and a section heading moves with its first
+question. `test_drawing_boxes_and_short_answers_stay_with_their_question` covers both and
+fails on the earlier planner.
+
+## D-078 — Job keys of deleted items are retired (2026-12-05)
+
+On the owner's machine a question paper pasted into a new exam showed "Finished" with no
+draft. SQLite gives a new row the id of a deleted last row, and job idempotency keys are built
+from ids (`scheme:2`). The new document 2 matched the finished job of a deleted exam's
+document 2, so `enqueue` returned that job and nothing ran. The same could happen to scripts
+and pages after pages are moved or a scan batch is removed.
+
+`jobs.retire_keys` now renames the keys of jobs whose subject is deleted (exam deletion,
+pages replaced by a re-processed upload, scripts emptied by unassigning), keeping the job rows
+as history. Migration `031985c975e5` retires keys whose subject no longer exists or is newer
+than the job, and queues extraction again for scheme documents left waiting. A document stuck
+in that state also offers "Try again". Both tests (`test_papers.py`, `test_migrations.py`)
+reproduce the owner's case; the first fails without the fix.
+
+## D-079 — Photographed pages are rendered large and QR reading tries the corners (2026-12-06)
+
+The first pilot scripts went to the tray although the pages looked clear. Two causes:
+
+- A phone "merge to PDF" app placed 4032x3024 photos on 4 x 6 inch pages. Margin rendered by
+  page size at 200 dpi, so each photo became 800x1200 px and the handwritten candidate number
+  was too small to read. Every page is now rendered with at least the long side of A4 at the
+  chosen dpi (still capped by `max_pixels`).
+- On grey, skewed scans the whole-page QR read gave up. When it finds nothing, the render worker
+  now tries each corner, enlarged 2x and 3x, with two other thresholds. It recovered one of the
+  three scanned pages; the other two were too blurred or folded to read and still go to the
+  tray, which is correct.
+
+Tests in `test_papers.py` cover both; each fails on the old code.
+
+## D-080 · 2026-12-21 · Separate public practice, teacher marking and physical output
+
+A visitor can play the fictional example without credentials or requests for school data.
+The authenticated dashboard reports only accessible virtual queues. Enabling the virtual pen
+requires approval for the exam and the local model backend. Approval never releases results.
+The virtual plan records A4 units and origin. Physical motion remains disabled until a
+device can independently verify sheet identity, registration and safe recovery.
+See [F100C1](F100C1.md) for the interface and bench gates.
+
+A checked, eligible candidate number is the primary identity on a photocopied page.
+An unreadable name no longer blocks that match. A name indicating a different registered
+student, an invalid number or a manual recovery still requires review. Individually issued
+pages remain necessary for automatic confirmation and virtual pen placement.

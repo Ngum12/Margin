@@ -56,6 +56,7 @@ def exam_results(exam_id: int, db: DbSession, user: CurrentUser) -> ResultsOut:
         total = script.total_half or 0
         rows.append(
             ResultRowOut(
+                automatic=script.script.automatic,
                 script_id=script.script.id,
                 student_code=script.script.student.code,
                 student_name=script.script.student.display_name,

@@ -98,7 +98,6 @@ The owner's redesign brief asked for these, bundled locally with their licences.
 
 | Asset | Version | Licence | Files | Source | Purpose |
 |---|---|---|---|---|---|
-| Literata | 3.103 | SIL Open Font License 1.1 | `Literata-SemiBold.woff2` | github.com/googlefonts/literata, release `3.103` (`3.103.zip`, `fonts/webfonts`) | Page titles, exam titles, student names |
 | Atkinson Hyperlegible Next | googlefonts/atkinson-hyperlegible-next commit 7925f50 | SIL Open Font License 1.1 | `AtkinsonHyperlegibleNext-Variable.woff2` (variable weight) | github.com/googlefonts/atkinson-hyperlegible-next, `fonts/webfonts/AtkinsonHyperlegibleNext[wght].woff2` at commit 7925f50f649b3813257faf2f4c0b381011f434f1 (no packaged releases) | All interface text, tables and numbers |
 | Noto Sans (web fallback) | 2.013 | SIL Open Font License 1.1 | `NotoSans-Regular.ttf` (same file as the PDF font) | as the PDF font above | Glyphs the interface font lacks; downloaded only when needed |
 | Caveat (web) | googlefonts/caveat commit 59745e8 | SIL Open Font License 1.1 | `Caveat-Regular.ttf` (already bundled) | as above | Red-pen annotations on screen |

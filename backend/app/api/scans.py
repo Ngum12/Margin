@@ -18,15 +18,17 @@ from app.schemas.scans import (
     CoverSheetRowOut,
     PageIdsIn,
     PageOut,
+    RereadIn,
     ScriptOut,
     ScriptsOut,
     StudentRef,
     UploadOut,
 )
-from app.services import cover_sheets
+from app.services import candidates, cover_sheets
 from app.services import uploads as upload_service
 from app.services.access import visible_exams
 from app.services.page_counts import page_count_flag, typical_page_count
+from app.sheets.candidate import format_number
 
 router = APIRouter(tags=["scans"])
 
@@ -44,6 +46,9 @@ def _sheet_rows(rows: list[cover_sheets.SheetRow]) -> list[CoverSheetRowOut]:
             code=r.student.code,
             display_name=r.student.display_name,
             has_sheet=r.has_sheet,
+            candidate_number=(
+                format_number(r.student.candidate_number) if r.student.candidate_number else None
+            ),
         )
         for r in rows
     ]
@@ -236,6 +241,33 @@ def list_tray(exam_id: int, db: DbSession, user: CurrentUser) -> list[PageOut]:
         db, user, {p.detected_exam_id for p in pages if p.detected_exam_id}
     )
     return [_page_out(p, titles) for p in pages]
+
+
+@router.get("/pages/{page_id}/candidate-header")
+def candidate_header(
+    page_id: int, db: DbSession, user: CurrentUser, settings: AppSettings
+) -> Response:
+    page = upload_service.get_visible_page(db, user, page_id)
+    token = upload_service.header_token(db, page)
+    strip = candidates.header_strip(
+        _data_file(settings.data_dir, page.image_path), page.effective_rotation, token
+    )
+    return Response(strip, media_type="image/png", headers={"Cache-Control": "private, no-store"})
+
+
+@router.post("/exams/{exam_id}/pages/{page_id}/reread", status_code=204)
+def reread(
+    exam_id: int,
+    page_id: int,
+    data: RereadIn,
+    db: DbSession,
+    user: CurrentUser,
+    settings: AppSettings,
+) -> Response:
+    upload_service.reread_candidate(
+        db, user, exam_id, page_id, data.code, data.page_number, settings
+    )
+    return Response(status_code=204)
 
 
 @router.post("/exams/{exam_id}/pages/assign", status_code=204)

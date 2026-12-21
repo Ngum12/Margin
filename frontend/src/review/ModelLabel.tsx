@@ -74,6 +74,7 @@ export function ConfirmButton({
       <span>{question}</span>{" "}
       <button
         type="button"
+        disabled={disabled}
         onClick={() => {
           setAsking(false);
           onConfirm();

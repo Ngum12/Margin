@@ -8,7 +8,7 @@ from xml.sax.saxutils import escape
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import Frame, KeepInFrame, Paragraph, Spacer
+from reportlab.platypus import Frame, Paragraph, Spacer, Table
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -18,7 +18,7 @@ from app.db.models import Exam, PrintJob, Script, ScriptStatus, User
 from app.errors import ConflictError, NotFoundError
 from app.exports import fonts
 from app.exports.marked_pdf import write_marked_pdf
-from app.services import audit, ipp
+from app.services import audit, coaching, credentials, ipp
 from app.services.access import get_visible_exam, visible_exams
 from app.services.decisions import current_decisions
 from app.services.exports import _add_red_pen, require_confirmed
@@ -52,6 +52,15 @@ def request_print(
         raise ConflictError("Configure a printer first", code="hardware.no_printer")
     existing = db.scalar(select(PrintJob).where(PrintJob.request_key == f"{actor.id}:{key}"))
     if existing:
+        if (
+            existing.school_id != actor.school_id
+            or existing.requested_by_id != actor.id
+            or existing.exam_id != exam_id
+            or existing.kind != kind
+        ):
+            raise ConflictError("Print request mismatch", code="hardware.print_failed")
+        if exam_id is not None:
+            get_visible_exam(db, actor, exam_id)
         return existing
     scripts: list[Script] = []
     if exam_id is not None:
@@ -63,7 +72,9 @@ def request_print(
         scripts = list(
             db.scalars(
                 select(Script).where(
-                    Script.exam_id == exam.id, Script.status == ScriptStatus.CONFIRMED
+                    Script.exam_id == exam.id,
+                    Script.status == ScriptStatus.CONFIRMED,
+                    Script.confirmed_at.is_not(None),
                 )
             )
         )
@@ -73,22 +84,38 @@ def request_print(
                 raise ConflictError(
                     "Only confirmed scripts can be printed", code="export.not_confirmed"
                 )
-        if unprinted:
-            printed = {
-                i
-                for job in db.scalars(
-                    select(PrintJob).where(
-                        PrintJob.exam_id == exam.id, PrintJob.status == "printed"
-                    )
+        if unprinted and scripts:
+            # A feedback slip and a full reprint are different deliverables. Never silently
+            # retry a possibly printed copy after losing contact with the printer.
+            versions = {s.id: s.confirmed_at.isoformat() for s in scripts if s.confirmed_at}
+            printed: set[int] = set()
+            in_flight: set[int] = set()
+            uncertain: set[int] = set()
+            for job in db.scalars(
+                select(PrintJob).where(
+                    PrintJob.exam_id == exam.id,
+                    PrintJob.kind == kind,
+                    PrintJob.status.in_(("printed", "queued", "submitting", "sent", "unknown")),
                 )
-                for i in job.script_ids
-                if job.confirmation_versions.get(str(i))
-                == next(
-                    (s.confirmed_at.isoformat() for s in scripts if s.id == i and s.confirmed_at),
-                    None,
+            ):
+                matches = {
+                    i
+                    for i in job.script_ids
+                    if i in versions and job.confirmation_versions.get(str(i)) == versions[i]
+                }
+                if job.status == "printed":
+                    printed.update(matches)
+                elif job.status == "unknown":
+                    uncertain.update(matches)
+                else:
+                    in_flight.update(matches)
+            if uncertain - printed:
+                raise ConflictError(
+                    "Check the printer before retrying", code="hardware.print_uncertain"
                 )
-            }
-            scripts = [s for s in scripts if s.id not in printed]
+            scripts = [s for s in scripts if s.id not in printed and s.id not in in_flight]
+            if not scripts:
+                raise ConflictError("No new copies to print", code="hardware.no_new_copies")
         if not scripts:
             raise ConflictError("No confirmed scripts to print", code="export.nothing_confirmed")
         # Stable insertion order is the initial register order; roster imports preserve it.
@@ -126,33 +153,143 @@ def request_print(
 
 
 def feedback_pdf(db: Session, results: list[ScriptResult], title: str, language: str) -> bytes:
+    """A printable score and action sheet. No generated judgment or private scheme text."""
     fonts.register()
     buffer = io.BytesIO()
     canvas = Canvas(buffer, pagesize=A4)
+    canvas.setTitle(title)
+    canvas.setAuthor("Margin")
     french = language == "fr"
-    style = ParagraphStyle("feedback", fontName=fonts.REGULAR, fontSize=10, leading=15)
+    width, height = A4
+    content_width = width - 80
+    text = ParagraphStyle(
+        "feedback", fontName=fonts.REGULAR, fontSize=10, leading=15, textColor="#302938"
+    )
+    small = ParagraphStyle("small", parent=text, fontSize=9, leading=13, textColor="#45574D")
+    strong = ParagraphStyle("strong", parent=text, fontName=fonts.BOLD, fontSize=11, leading=16)
+    title_style = ParagraphStyle("title", parent=strong, fontSize=16, leading=20)
     decisions = current_decisions(db, [r.script.id for r in results])
+    hints = {
+        "conceptual_error": "Reprenez la notion et justifiez chaque étape."
+        if french
+        else "Revisit the idea and explain each step in your own words.",
+        "language_expression": "Reformulez la réponse avec les termes précis du cours."
+        if french
+        else "Rewrite the answer using the key terms from your lesson.",
+        "transcription_uncertain": "Comparez le texte lu à votre copie avec le professeur."
+        if french
+        else "Ask your teacher to check the transcription against your original.",
+        "omitted": "Relisez la consigne et complétez la partie manquante."
+        if french
+        else "Read the prompt again and complete the missing part.",
+    }
     for result in results:
         script = result.script
         teacher = db.get(User, script.confirmed_by_id) if script.confirmed_by_id else None
-        paragraphs = [
-            Paragraph(escape(title), style),
-            Paragraph(escape(script.student.display_name or script.student.code), style),
-            Spacer(1, 14),
-        ]
-        if result.test_model:
-            paragraphs.append(Paragraph("MODÈLE DE TEST / TEST MODEL", style))
-        for question in result.questions:
-            text = (
-                f"{question.question.label}: {(question.final_half or 0) / 2:g} / "
-                f"{question.question.max_half_marks / 2:g}"
+        footer = (
+            "Corrigé avec l'aide de Margin IA, vérifié et confirmé par "
+            if french
+            else "Marked with Margin AI assistance, reviewed and confirmed by "
+        ) + (teacher.display_name if teacher else "—")
+        if script.automatic:
+            footer = (
+                "Correction automatique selon le barème approuvé. Aucun contrôle individuel."
+                if french
+                else "Automatically marked under the approved scheme. No individual teacher review."
             )
-            paragraphs.append(Paragraph(escape(text), style))
+        total = result.total_half
+        score = "-" if total is None else f"{total / 2:g} / {result.max_half / 2:g}"
+        pct = ""
+        if total is not None and result.max_half:
+            pct = f"{100 * total / result.max_half:.1f}".removesuffix(".0") + "%"
+        student = script.student.display_name or ""
+        items = [
+            Paragraph(escape(title), title_style),
+            *([Paragraph(escape(student), text)] if student else []),
+            Spacer(1, 16),
+        ]
+        exam = db.get(Exam, script.exam_id)
+        reveal = bool(exam and exam.show_scheme_to_students)
+        full: list[str] = []
+        revisit: list[str] = []
+        for q in result.questions:
+            if q.final_half is not None:
+                (full if q.final_half == q.question.max_half_marks else revisit).append(
+                    q.question.label
+                )
+        if full:
+            label = "Points forts" if french else "Full marks"
+            items.append(Paragraph(escape(label + "   ·   " + ", ".join(full)), small))
+        if revisit:
+            label = "À revoir" if french else "Review next"
+            items.append(Paragraph(escape(label + "   ·   " + ", ".join(revisit)), strong))
+        items.append(Spacer(1, 16))
+        for question in result.questions:
+            final = question.final_half
+            earned = "-" if final is None else f"{final / 2:g}"
+            value = f"{earned} / {question.question.max_half_marks / 2:g}"
+            row = Table(
+                [[Paragraph(escape(question.question.label), strong), Paragraph(value, strong)]],
+                colWidths=[content_width - 100, 100],
+                style=[
+                    ("BACKGROUND", (0, 0), (-1, -1), "#F2F5F3"),
+                    (
+                        "BACKGROUND",
+                        (1, 0),
+                        (1, 0),
+                        "#E2EEDB" if final == question.question.max_half_marks else "#FAE9DC",
+                    ),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ],
+            )
+            items.append(row)
             if question.comment:
-                paragraphs.append(Paragraph(escape(question.comment), style))
+                items.append(Paragraph(escape(question.comment), text))
+            seen: set[str] = set()
+            guidance = coaching.advice(
+                question.question,
+                final,
+                [
+                    (p.final_category, p.description)
+                    for p in question.points
+                    if p.final_half is not None and p.final_half < p.max_half
+                ],
+                language,
+                reveal,
+            )
+            if guidance and not question.comment:
+                items.append(Paragraph(escape(guidance), text))
+                seen.add(guidance)
             for point in question.points:
+                if (
+                    final is None
+                    or final >= question.question.max_half_marks
+                    or point.final_half is None
+                    or point.final_half >= point.max_half
+                ):
+                    continue
                 decision = decisions.get((script.id, point.point_id))
-                if decision and decision.evidence_refs and point.final_half != point.max_half:
+                hint = hints.get(point.final_category.value if point.final_category else "")
+                if hint and hint not in seen and not question.comment and not guidance:
+                    items.append(Paragraph(escape(hint), text))
+                    seen.add(hint)
+                if decision and decision.evidence_refs:
+                    if (
+                        guidance
+                        and not question.comment
+                        and decision.evidence
+                        and decision.proposed_half_marks == point.final_half
+                        and decision.error_category == point.final_category
+                    ):
+                        sample = " ".join(decision.evidence.split())
+                        if len(sample) > 100:
+                            sample = sample[:97] + "…"
+                        excerpt = ("Relisez" if french else "Recheck") + " “" + sample + "”"
+                        if excerpt not in seen:
+                            items.append(Paragraph(escape(excerpt), small))
+                            seen.add(excerpt)
                     locations = ", ".join(
                         f"page {p}, {'ligne' if french else 'line'} {line + 1}"
                         for page_id, line in decision.evidence_refs
@@ -161,53 +298,73 @@ def feedback_pdf(db: Session, results: list[ScriptResult], title: str, language:
                         ]
                         if p is not None
                     )
-                    category = (
-                        point.final_category.value if point.final_category else "review"
-                    ).replace("_", " ")
-                    if french:
-                        category = {
-                            "conceptual error": "erreur de compréhension",
-                            "language expression": "expression",
-                            "transcription uncertain": "lecture incertaine",
-                            "omitted": "réponse manquante",
-                            "correct": "correct",
-                            "review": "à vérifier",
-                        }.get(category, category)
-                    # References are evidence positions; never invent a location from prose.
-                    paragraphs.append(
-                        Paragraph(
-                            escape(f"{question.question.label}, {locations}: {category}"), style
+                    if locations and locations not in seen:
+                        items.append(
+                            Paragraph(escape(question.question.label + " · " + locations), small)
                         )
+                        seen.add(locations)
+            if (
+                not seen
+                and not question.comment
+                and final is not None
+                and final < question.question.max_half_marks
+            ):
+                items.append(
+                    Paragraph(
+                        "Reprenez cette question avec votre professeur."
+                        if french
+                        else "Review this question with your teacher.",
+                        small,
                     )
-            paragraphs.append(Spacer(1, 6))
-        paragraphs.append(
-            Paragraph(f"Total: {(result.total_half or 0) / 2:g} / {result.max_half / 2:g}", style)
-        )
-        content = KeepInFrame(A4[0] - 80, A4[1] - 125, paragraphs, mode="shrink")
-        Frame(
-            40,
-            85,
-            A4[0] - 80,
-            A4[1] - 125,
-            leftPadding=0,
-            rightPadding=0,
-            topPadding=0,
-            bottomPadding=0,
-        ).addFromList([content], canvas)
-        footer = (
-            "Corrigé avec l'aide de Margin IA, vérifié et confirmé par "
-            if french
-            else "Marked with Margin AI assistance, reviewed and confirmed by "
-        ) + (teacher.display_name if teacher else "—")
-        Paragraph(
-            escape(footer), ParagraphStyle("footer", fontName=fonts.REGULAR, fontSize=8, leading=11)
-        ).wrapOn(canvas, A4[0] - 80, 40)
-        note = Paragraph(
-            escape(footer), ParagraphStyle("footer", fontName=fonts.REGULAR, fontSize=8, leading=11)
-        )
-        note.wrapOn(canvas, A4[0] - 80, 40)
-        note.drawOn(canvas, 40, 35)
-        canvas.showPage()
+                )
+            items.append(Spacer(1, 6))
+        page = 0
+        while items:
+            page += 1
+            canvas.setFillColorRGB(0.19, 0.15, 0.22)
+            canvas.roundRect(40, height - 101, content_width, 63, 6, stroke=0, fill=1)
+            canvas.setFillColorRGB(1, 1, 1)
+            fonts.draw(
+                canvas,
+                54,
+                height - 63,
+                "MARGIN     /     " + ("BILAN" if french else "FEEDBACK"),
+                fonts.BOLD,
+                12,
+            )
+            fonts.draw(
+                canvas,
+                54,
+                height - 85,
+                f"{script.student.code}     ·     {page}",
+                fonts.REGULAR,
+                10,
+            )
+            canvas.setFont(fonts.BOLD, 17)
+            canvas.drawRightString(width - 55, height - 75, score + "     " + pct)
+            if result.test_model:
+                canvas.setFillColorRGB(0.75, 0.10, 0.10)
+                fonts.draw(canvas, 40, height - 117, "MODÈLE DE TEST / TEST MODEL", fonts.BOLD, 9)
+            frame = Frame(
+                40,
+                84,
+                content_width,
+                height - 210,
+                leftPadding=0,
+                rightPadding=0,
+                topPadding=0,
+                bottomPadding=0,
+            )
+            before = items[0]
+            frame.addFromList(items, canvas)
+            if items and items[0] is before:
+                raise ValueError("Feedback block exceeds page height")
+            canvas.setStrokeColorRGB(0.78, 0.82, 0.79)
+            canvas.line(40, 74, width - 40, 74)
+            note = Paragraph(escape(footer), small)
+            _, note_height = note.wrapOn(canvas, content_width, 60)
+            note.drawOn(canvas, 40, 66 - note_height)
+            canvas.showPage()
     canvas.save()
     return buffer.getvalue()
 
@@ -220,10 +377,16 @@ def build_document(db: Session, job: PrintJob, settings: Settings) -> bytes:
         canvas.showPage()
         canvas.save()
         return buffer.getvalue()
-    if job.kind == "student_credentials" and job.file_path:
+    if job.kind == "student_credentials":
         actor = db.get(User, job.requested_by_id)
-        if actor is None or not actor.is_active or actor.school_id != job.school_id:
+        if (
+            actor is None
+            or not actor.is_active
+            or actor.school_id != job.school_id
+            or not job.file_path
+        ):
             raise NotFoundError("Requester")
+        credentials.require_current_slips(db, actor, job)
         return (settings.data_dir / job.file_path).read_bytes()
     exam = db.get(Exam, job.exam_id)
     if exam is None:
@@ -336,11 +499,13 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> None:
             )
             db.commit()
             return
-        relative = Path("prints") / f"{job.id}.pdf"
-        path = settings.data_dir / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(document)
-        job.file_path, job.status = relative.as_posix(), "submitting"
+        # Do not duplicate private sign-in slips in the general print archive.
+        if job.kind != "student_credentials":
+            relative = Path("prints") / f"{job.id}.pdf"
+            path = settings.data_dir / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(document)
+            job.file_path = relative.as_posix()
         if job.kind == "feedback":
             job.duplex = False  # Also protect jobs queued by an earlier application version.
         db.commit()

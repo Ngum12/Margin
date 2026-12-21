@@ -12,6 +12,12 @@ class CoverSheetRowOut(ApiModel):
     code: str
     display_name: str | None
     has_sheet: bool
+    candidate_number: str | None = None
+
+
+class RereadIn(ApiModel):
+    code: str | None = Field(default=None, max_length=40)
+    page_number: int | None = Field(default=None, ge=1)
 
 
 class UploadOut(ApiModel):
@@ -39,6 +45,10 @@ class PageOut(ApiModel):
     detected_exam_title: str | None = None
     width: int
     height: int
+    # Photocopied question-paper pages: who the written number and name point to, and why the
+    # page still needs the teacher (services.candidates).
+    suggested_student_id: int | None = None
+    identification_note: str | None = None
 
 
 class StudentRef(ApiModel):

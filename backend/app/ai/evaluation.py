@@ -182,7 +182,9 @@ def evaluate(
     progress: Callable[[str], None] | None = None,
     cache: EvalCache | None = None,
     cache_prefix: str = "",
+    prepare: Callable[[Path], Path] | None = None,
 ) -> list[SubjectReport]:
+    """``prepare`` turns a page image into what the Reader is given (e.g. answer boxes)."""
     reports = []
     for subject, items in scripts.items():
         config = subject_config(subject)
@@ -200,7 +202,8 @@ def evaluate(
                     text: str | None
                     try:
                         # sidecar_text is deliberately None: the Reader never sees the ground truth.
-                        result = reader.transcribe([PageImage(index, image, None)], config)
+                        source = prepare(image) if prepare else image
+                        result = reader.transcribe([PageImage(index, source, None)], config)
                         text = result.pages[0].text
                     except ModelOutputInvalidError:
                         text = None

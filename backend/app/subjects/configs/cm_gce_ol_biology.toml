@@ -1,0 +1,12 @@
+code = "biology"
+curriculum = "cm_gce_ol"
+
+[names]
+en = "Biology"
+fr = "Biologie"
+
+[reader]
+notation_hints = [
+  "Keep scientific names, subscripts and the exact spelling of anatomical terms.",
+  "Preserve labels beside [DIAGRAM]. Do not infer missing structures.",
+]

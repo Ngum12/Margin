@@ -157,3 +157,46 @@ def test_upgrade_works_on_a_database_with_data_and_foreign_keys_on(
         engine.dispose()
     finally:
         get_settings.cache_clear()
+
+
+def test_stale_job_keys_are_retired_and_a_stuck_document_is_queued_again(tmp_path: Path) -> None:
+    """D-078, the owner's machine: question paper 2 showed "Finished" with nothing extracted,
+    because its job key belonged to a deleted exam's document 2. Foreign keys are not enforced
+    on this bare connection, so only the rows the migration reads are inserted."""
+    engine = create_engine(f"sqlite:///{(tmp_path / 'migrate.db').as_posix()}")
+    config = _alembic_config()
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0f1c5aa16321")
+        connection.exec_driver_sql(
+            "INSERT INTO scheme_document (id, exam_id, kind, suffix, file_path, file_hash,"
+            " status, text, created_at, updated_at) VALUES"
+            " (2, 8, 'question_paper', '.txt', 'x', 'h', 'queued', '',"
+            " '2026-12-05 16:30:00', '2026-12-05 16:30:00'),"
+            " (3, 8, 'scheme', '.txt', 'y', 'i', 'ready', '',"
+            " '2026-12-05 16:31:00', '2026-12-05 16:31:00')"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO job (id, type, payload, status, idempotency_key, attempts,"
+            " max_attempts, run_after, created_at) VALUES"
+            # Document 2 of a deleted exam: older than today's document 2.
+            " (1, 'extract_scheme', '{\"document_id\": 2}', 'succeeded', 'scheme:2', 1, 6,"
+            " '2026-11-01 00:00:00', '2026-11-01 00:00:00'),"
+            # Document 3's own job, created after it: kept.
+            " (2, 'extract_scheme', '{\"document_id\": 3}', 'succeeded', 'scheme:3', 1, 6,"
+            " '2026-12-05 16:31:01', '2026-12-05 16:31:01'),"
+            # A script that no longer exists.
+            " (3, 'transcribe_script', '{\"script_id\": 9}', 'succeeded', 'transcribe:9', 1, 6,"
+            " '2026-11-01 00:00:00', '2026-11-01 00:00:00')"
+        )
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")
+        rows = connection.exec_driver_sql(
+            "SELECT idempotency_key, status, payload FROM job ORDER BY id"
+        ).all()
+    keys = [row[0] for row in rows]
+    assert keys[:3] == ["scheme:2#retired-1", "scheme:3", "transcribe:9#retired-3"]
+    assert rows[3][:2] == ("scheme:2", "queued")
+    assert '"document_id": 2' in rows[3][2]
+    engine.dispose()

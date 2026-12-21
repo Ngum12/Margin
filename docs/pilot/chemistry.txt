@@ -1,0 +1,10 @@
+Section A
+1. (a) State the number of protons, neutrons and electrons in an atom of sodium, Na-23 (atomic number 11). [3]
+(b) Write the electronic configuration of sodium. [1]
+(c) Explain why sodium forms an ion with a charge of +1. [2]
+2. (a) Write a balanced equation, with state symbols, for the reaction of magnesium with dilute hydrochloric acid. [3]
+(b) Calculate the mass of magnesium chloride, MgCl_2, formed when 4.8 g of magnesium reacts completely. (Mg = 24, Cl = 35.5) [4]
+Section B
+3. (a) Draw and label a diagram of the apparatus used to collect hydrogen gas by downward displacement of water. [4]
+(b) Describe a test for hydrogen gas and give the result. [2]
+(c) Explain why the reaction N_2 + 3H_2 <=> 2NH_3 is described as reversible. [1]

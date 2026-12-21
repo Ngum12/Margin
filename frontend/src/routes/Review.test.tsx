@@ -761,6 +761,18 @@ describe("red pen on screen (owner, 2026-10-15)", () => {
     expect(screen.getAllByLabelText(en.redPen.signNone).length).toBeGreaterThan(0);
   });
 
+  it("opens the clicked marking point without accepting a proposal", async () => {
+    const api = setup();
+    api.on("GET /api/scripts/5/red-pen", [200, redPen()]);
+    renderApp("/exams/7/review/5");
+    const overlay = await screen.findByTestId("red-pen");
+    const cross = overlay.querySelector("[data-kind='cross']");
+    if (!cross) throw new Error("missing mark");
+    fireEvent.click(cross);
+    expect(document.querySelector(".point-focused")).toHaveAttribute("data-point-id", "22");
+    expect(api.calls.some((c) => c.path.includes("/decisions/"))).toBe(false);
+  });
+
   it("can be switched off", async () => {
     const api = setup();
     api.on("GET /api/scripts/5/red-pen", [200, redPen()]);
@@ -799,4 +811,23 @@ describe("red pen on screen (owner, 2026-10-15)", () => {
       expect(call?.body).toEqual({ text: "Missing: Malleable" });
     });
   });
+});
+
+it("blocks a script from another exam before opening a review session", async () => {
+  const api = setup();
+  renderApp("/exams/8/review/5");
+  expect(await screen.findByRole("alert")).toHaveTextContent(en.desk.mismatch);
+  expect(screen.queryByText(/Ama Fon/)).not.toBeInTheDocument();
+  expect(calls(api, "POST", "/api/scripts/5/review-heartbeat")).toHaveLength(0);
+});
+
+it("warns that a proposed question zero needs an individual decision", async () => {
+  const example = review();
+  for (const question of example.questions) {
+    question.proposed_total = 0;
+    for (const p of question.points) p.proposed_marks = 0;
+  }
+  setup(example);
+  renderApp("/exams/7/review/5");
+  expect(await screen.findByText(en.review.checkZero)).toBeInTheDocument();
 });

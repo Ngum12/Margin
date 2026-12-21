@@ -12,6 +12,9 @@ import type {
   Language,
   MarkSchemeInput,
   Me,
+  Paper,
+  PaperPreview,
+  PaperSettings,
   ModelConfig,
   PageCheck,
   Queue,
@@ -71,6 +74,43 @@ export const api = {
   prepareCoverSheets: (examId: number) =>
     request<CoverSheetRow[]>("POST", `/api/exams/${String(examId)}/cover-sheets`),
   coverSheetsPdfUrl: (examId: number) => `/api/exams/${String(examId)}/cover-sheets.pdf`,
+
+  // Question papers (D-077).
+  paper: (examId: number) => request<Paper>("GET", `/api/exams/${String(examId)}/paper`),
+  savePaper: (examId: number, settings: PaperSettings) =>
+    request<Paper>("PUT", `/api/exams/${String(examId)}/paper`, { json: settings }),
+  paperPreview: (examId: number) =>
+    request<PaperPreview>("GET", `/api/exams/${String(examId)}/paper/preview`),
+  issuePaper: (examId: number) =>
+    request<Paper>("POST", `/api/exams/${String(examId)}/paper/issue`),
+  printPaper: (examId: number, request_key: string) =>
+    request<{ id: number; status: string }>("POST", `/api/exams/${String(examId)}/paper/print`, {
+      json: { request_key },
+    }),
+  paperMatching: (examId: number) =>
+    request<{ matched: number; need_you: number }>(
+      "GET",
+      `/api/exams/${String(examId)}/paper/matching`,
+    ),
+  paperPdfUrl: (examId: number) => `/api/exams/${String(examId)}/paper.pdf`,
+  paperPreviewPdfUrl: (examId: number) => `/api/exams/${String(examId)}/paper/preview.pdf`,
+  paperBoxesUrl: (examId: number) => `/api/exams/${String(examId)}/paper/boxes.json`,
+  draftScheme: (examId: number) =>
+    request<{ id: number }>("POST", `/api/exams/${String(examId)}/paper/scheme-draft`),
+  addFigure: (examId: number, file: Blob) =>
+    request<{ figure: string; url: string }>("POST", `/api/exams/${String(examId)}/figures`, {
+      file,
+    }),
+  figureUrl: (examId: number, name: string) =>
+    `/api/exams/${String(examId)}/figures/${encodeURIComponent(name)}`,
+  sheetCode: (code: string) =>
+    request<{
+      exam_id: number;
+      exam_title: string;
+      page_number: number;
+      layout: string;
+      student_id: number | null;
+    }>("GET", `/api/sheet-codes/${encodeURIComponent(code)}`),
   uploads: (examId: number) => request<Upload[]>("GET", `/api/exams/${String(examId)}/uploads`),
   uploadScan: (examId: number, file: File) =>
     request<Upload>("POST", `/api/exams/${String(examId)}/uploads`, {
@@ -86,6 +126,11 @@ export const api = {
     request<ScriptsOverview>("GET", `/api/exams/${String(examId)}/scripts`),
   tray: (examId: number) =>
     request<ScanPage[]>("GET", `/api/exams/${String(examId)}/unassigned-pages`),
+  candidateHeaderUrl: (pageId: number) => `/api/pages/${String(pageId)}/candidate-header`,
+  rereadPage: (examId: number, pageId: number, recovery?: { code: string; page_number: number }) =>
+    request<undefined>("POST", `/api/exams/${String(examId)}/pages/${String(pageId)}/reread`, {
+      json: recovery ?? {},
+    }),
   assignPages: (examId: number, pageIds: number[], studentId: number) =>
     request<undefined>("POST", `/api/exams/${String(examId)}/pages/assign`, {
       json: { page_ids: pageIds, student_id: studentId },

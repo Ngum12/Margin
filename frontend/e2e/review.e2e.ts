@@ -16,20 +16,36 @@ async function signIn(page: Page, username: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
   const heading = page.getByRole("heading", {
     level: 1,
-    name: /^(What needs you today|À faire aujourd'hui)$/,
+    name: /^(Today’s marking|À faire aujourd'hui)$/,
   });
   await expect(heading).toBeVisible();
   // A test that stopped part-way (the French one) may have left the teacher in French: start
   // every test in English so one failure cannot cascade into the next.
-  if ((await heading.textContent()) !== "What needs you today") {
+  if ((await heading.textContent()) !== "Today’s marking") {
     await page.getByLabel("Langue").selectOption("en");
   }
-  await expect(page.getByRole("heading", { name: "What needs you today" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today’s marking" })).toBeVisible();
 }
 
 function pageImage(page: Page) {
   return page.locator("img.viewer-image");
 }
+
+test("a teacher can find and open a review from a phone-sized desk", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await signIn(page, "alice");
+  const navigation = page.locator(".studio-navigation");
+  await expect(navigation.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("searchbox").fill("mock exam 1");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article")).toContainText("Mock exam 1");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole("link", { name: /Review 3 · Mock exam 1/ }).click();
+  await expect(page).toHaveURL(/exams\/1\/queue$/);
+  await page.getByLabel("Student name or code").fill("bbb");
+  await expect(page.locator(".queue-table tbody tr")).toHaveCount(1);
+  await expect(page.locator(".queue-table tbody tr")).toContainText("BBBBBB");
+});
 
 test("the queue shows the most uncertain script first", async ({ page }) => {
   await signIn(page, "alice");
@@ -196,4 +212,21 @@ test("another teacher cannot open the script", async ({ page }) => {
     page.getByText("This item does not exist, or you do not have access to it."),
   ).toBeVisible();
   await expect(page.locator("img.viewer-image")).toHaveCount(0);
+});
+
+test("the stack dashboard shows exceptions and blocks unattended mock results", async ({
+  page,
+}) => {
+  await signIn(page, "alice");
+  await page.goto("/exams/1/scans");
+  const board = page.getByRole("region", { name: "Paper stack" });
+  await expect(board).toBeVisible();
+  await board.getByText("Set up marking and return").click();
+  await expect(board.getByRole("combobox")).toHaveValue("review");
+  await expect(board.getByText(/Test model active/)).toBeVisible();
+  await expect(board.locator('option[value="pdf"]')).toHaveJSProperty("disabled", true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await board.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
+    1,
+  );
 });

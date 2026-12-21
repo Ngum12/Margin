@@ -1,6 +1,7 @@
 """Start AI marking and follow its progress (the full queue screen is Phase 4)."""
 
 from datetime import datetime
+from typing import Any, Literal
 
 from fastapi import APIRouter
 
@@ -8,7 +9,7 @@ from app.api.deps import AppSettings, CurrentUser, DbSession
 from app.db.models import ErrorCategory, TranscriptionSource
 from app.marks import from_half_marks
 from app.schemas.common import ApiModel
-from app.services import ai_marking, ai_progress, page_check, system_status
+from app.services import ai_marking, ai_progress, page_check, stacks, system_status
 
 router = APIRouter(tags=["ai"])
 
@@ -276,3 +277,47 @@ def ai_progress_view(exam_id: int, db: DbSession, user: CurrentUser) -> AiProgre
             for p in progress.scripts
         ],
     )
+
+
+class StackChoice(ApiModel):
+    mode: Literal["review", "pdf", "full", "feedback", "f100c1"]
+
+
+@router.get("/exams/{exam_id}/stack")
+def stack_status(
+    exam_id: int, db: DbSession, user: CurrentUser, settings: AppSettings
+) -> dict[str, Any]:
+    return stacks.board(db, user, exam_id, settings)
+
+
+@router.put("/exams/{exam_id}/stack")
+def stack_policy(
+    exam_id: int, body: StackChoice, db: DbSession, user: CurrentUser, settings: AppSettings
+) -> dict[str, Any]:
+    stacks.configure(db, user, exam_id, body.mode, settings)
+    db.flush()
+    return stacks.board(db, user, exam_id, settings)
+
+
+@router.post("/exams/{exam_id}/stack/retry")
+def stack_retry(
+    exam_id: int, db: DbSession, user: CurrentUser, settings: AppSettings
+) -> dict[str, int]:
+    return {"queued": stacks.retry(db, user, exam_id, settings)}
+
+
+@router.get("/scripts/{script_id}/f100c1")
+def virtual_pen(
+    script_id: int, db: DbSession, user: CurrentUser, settings: AppSettings
+) -> dict[str, Any]:
+    from app.services.f100c1 import read
+
+    return read(db, user, script_id, settings.data_dir)
+
+
+@router.get("/station")
+def station(db: DbSession, user: CurrentUser, settings: AppSettings) -> dict[str, Any]:
+    """School-scoped snapshot without addresses, credentials or student details."""
+    from app.services.station import overview
+
+    return overview(db, user, settings)

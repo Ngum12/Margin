@@ -79,6 +79,10 @@ def _detail_out(exam: Exam) -> ExamDetailOut:
                 label=q.label,
                 prompt_text=q.prompt_text,
                 max_marks=from_half_marks(q.max_half_marks),
+                section=q.section,
+                answer_space=q.answer_space,
+                answer_lines=q.answer_lines,
+                figure=q.figure_path.rsplit("/", 1)[-1] if q.figure_path else None,
                 points=[
                     PointOut(
                         rules=PointRules.model_validate(p.rules),
@@ -217,6 +221,8 @@ def automatic_marking(
     exam = exam_service.get_exam(db, user, exam_id)
     old = exam.auto_start_marking
     exam.auto_start_marking = data.enabled
+    if not data.enabled:
+        exam.stack_policy = None
     if old != data.enabled:
         audit.record(
             db,

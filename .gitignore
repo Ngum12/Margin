@@ -33,3 +33,7 @@ Thumbs.db
 # Playwright output (browser tests)
 frontend/test-results/
 frontend/playwright-report/
+
+# Local hand-off packages and offline demos
+*.bundle
+/frontend/offline/

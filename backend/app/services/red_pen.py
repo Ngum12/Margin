@@ -7,7 +7,8 @@ Evidence positions come from the transcription the AI marked; a page whose text 
 changed since then uses the current text and places only what it can find.
 """
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PIL import Image
@@ -15,10 +16,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import (
+    AnswerSheet,
     Exam,
     MarkDecision,
     Page,
     PageState,
+    PaperBox,
     Question,
     QuestionComment,
     Script,
@@ -27,6 +30,7 @@ from app.db.models import (
 from app.exports.labels import labels
 from app.exports.notation import pretty
 from app.marks import from_half_marks
+from app.papers.layout import _measure
 from app.redpen.align import align
 from app.redpen.ink import Band, detect_lines
 from app.redpen.layout import (
@@ -39,9 +43,11 @@ from app.redpen.layout import (
     layout_page,
     question_starts,
 )
+from app.redpen.printed import PrintedAnswer, printed_layout
 from app.services import transcripts
 from app.services.decisions import current_decisions, exam_questions
 from app.services.results import QuestionResult
+from app.services.scoring import score_question
 
 
 @dataclass(frozen=True)
@@ -114,7 +120,7 @@ def script_red_pen(
     total_half = max_half = 0
     for question in questions:
         marks = []
-        half_sum = 0
+        awarded: dict[int, int | None] = {}
         missed: list[str] = []
         for point in question.points:
             decision = decisions.get((script.id, point.id))
@@ -127,8 +133,8 @@ def script_red_pen(
                 missed.append(point.description)
             if decision is not None:
                 half = decision.final_half_marks
-                half_sum += half if half is not None else (decision.proposed_half_marks or 0)
-        capped = min(half_sum, question.max_half_marks)
+                awarded[point.id] = half if half is not None else decision.proposed_half_marks
+        capped = score_question(question, awarded) or 0
         total_half += capped
         max_half += question.max_half_marks
         score = f"{from_half_marks(capped)}/{from_half_marks(question.max_half_marks)}"
@@ -141,12 +147,112 @@ def script_red_pen(
         per_question.append((question, marks, score, note))
     total = f"{from_half_marks(total_half)}/{from_half_marks(max_half)}"
 
+    # Match only assigned, active sheets for this student and exam. A photocopy
+    # master becomes a private "paper" sheet when the teacher confirms ownership.
+    printed: dict[int, list[PaperBox]] = {}
+    counts: dict[int, int] = {}
+    for box in db.scalars(select(PaperBox).where(PaperBox.exam_id == script.exam_id)):
+        printed.setdefault(box.page_number, []).append(box)
+        counts[box.question_id] = counts.get(box.question_id, 0) + 1
+    frames = (
+        {
+            sheet.id: sheet.page_number
+            for sheet in db.scalars(
+                select(AnswerSheet).where(
+                    AnswerSheet.exam_id == script.exam_id,
+                    AnswerSheet.student_id == script.student_id,
+                    AnswerSheet.active.is_(True),
+                    AnswerSheet.layout == "paper",
+                )
+            )
+        }
+        if printed
+        else {}
+    )
+    lookup = {entry[0].id: entry for entry in per_question}
     pages = [p for p in script.pages if p.state == PageState.ASSIGNED and not p.is_cover]
     question_labels = [q.label for q, _, _, _ in per_question]
     texts = {page.id: _text_for_page(db, page, marked_at) for page in pages}
     starts = {page.id: question_starts(texts[page.id], question_labels) for page in pages}
     layouts: dict[int, PageLayout] = {}
     for index, page in enumerate(pages):
+        image = upright_image(data_dir / page.image_path, page.effective_rotation)
+        printed_boxes = printed.get(frames.get(page.answer_sheet_id or -1, -1), [])
+        if printed_boxes:
+            answers: list[PrintedAnswer] = []
+            for box in printed_boxes:
+                if box.question_id not in lookup or counts[box.question_id] != 1:
+                    answers = []
+                    break
+                question, marks, score, note = lookup[box.question_id]
+                if question.figure_path:
+                    answers = []
+                    break
+                # Use the same prompt typography as the issued paper. Incomplete
+                # teacher-only points must never appear as a zero.
+                show_marks = bool((exam.paper or {}).get("show_marks", True)) if exam else True
+                prompt = (
+                    _measure(
+                        question.prompt_text or " ", box.width_mm - (12 if show_marks else 0), 11
+                    )
+                    + 1
+                )
+                points = tuple(
+                    PointMark(
+                        m.point_id,
+                        m.sign,
+                        m.earned,
+                        tuple(ref[1] for ref in refs if ref[0] == page.id),
+                        m.pending,
+                    )
+                    for m, refs in marks
+                )
+                # An image assessment can cite question-local rows (L1, L2, ...).
+                # Use them only for credited ticks. The layout also requires
+                # matching visible row counts. Never infer an error from a prefix.
+                if points and all(m.sign == TICK and not m.refs for m in points):
+                    cited = []
+                    for m in points:
+                        d = decisions.get((script.id, m.point_id))
+                        if (
+                            not d
+                            or d.prompt_version != "visual-box-v1"
+                            or d.evidence_refs
+                            or d.proposed_half_marks != d.final_half_marks
+                            or (d.confidence or 0) < 0.95
+                        ):
+                            break
+                        match = re.match(r"^L([1-9][0-9]?)\b", d.evidence)
+                        if not match:
+                            break
+                        cited.append(int(match[1]))
+                    if len(cited) == len(points) and sorted(set(cited)) == list(
+                        range(1, len(points) + 1)
+                    ):
+                        points = tuple(
+                            replace(m, refs=(line - 1,))
+                            for m, line in zip(points, cited, strict=True)
+                        )
+                answers.append(
+                    PrintedAnswer(
+                        QuestionMarks(question.id, question.label, score, points, note),
+                        box.y_mm,
+                        box.height_mm,
+                        box.kind,
+                        prompt,
+                        bool(points) and len(points) == len(question.points),
+                    )
+                )
+            ready = all(len(marks) == len(q.points) and marks for q, marks, _, _ in per_question)
+            layouts[page.id] = printed_layout(
+                image,
+                answers,
+                total if index == 0 and ready else None,
+                pending_total=any(
+                    mark.pending for _, marks, _, _ in per_question for mark, _ in marks
+                ),
+            )
+            continue
         on_page: list[QuestionMarks] = []
         for question, marks, score, note in per_question:
             starts_here = question.label in starts[page.id]
@@ -175,9 +281,7 @@ def script_red_pen(
                         earned_any=any(mark.sign != CROSS for mark, _ in marks),
                     )
                 )
-        bands: list[Band] = detect_lines(
-            upright_image(data_dir / page.image_path, page.effective_rotation)
-        )
+        bands: list[Band] = detect_lines(image)
         alignment = align(texts[page.id], bands)
         layouts[page.id] = layout_page(
             texts[page.id], bands, alignment, on_page, total=total if index == 0 else None

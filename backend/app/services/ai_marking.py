@@ -35,7 +35,7 @@ def mark_key(script_id: int) -> str:
     return f"mark:{script_id}"
 
 
-def exam_spec(exam: Exam, curriculum: str) -> ExamSpec:
+def exam_spec(exam: Exam, curriculum: str, *, visual: bool = False) -> ExamSpec:
     """What the Marker sees: subject, questions and mark scheme. No student information."""
     subject = get_registry().get(curriculum, exam.subject_code)
     if subject is None:  # pragma: no cover - validated when the exam was created
@@ -61,7 +61,9 @@ def exam_spec(exam: Exam, curriculum: str) -> ExamSpec:
                 ),
             )
             for q in exam.questions
-            if any(not (p.rules or {}).get("teacher_only", False) for p in q.points)
+            # Only the image-aware path can assess drawings. Teacher-only points stay excluded.
+            if (visual or q.answer_space != "drawing")
+            and any(not (p.rules or {}).get("teacher_only", False) for p in q.points)
         ),
     )
 

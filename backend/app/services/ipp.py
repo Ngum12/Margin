@@ -16,6 +16,8 @@ class PrinterError(Exception):
 
 def validate_uri(uri: str) -> tuple[str, int, str]:
     try:
+        if not uri.isascii() or any(ord(c) < 33 or ord(c) == 127 for c in uri):
+            raise ValueError("Invalid printer address")
         parts = urlsplit(uri)
         address = ipaddress.IPv4Address(parts.hostname or "")
         allowed = any(
@@ -25,8 +27,9 @@ def validate_uri(uri: str) -> tuple[str, int, str]:
         if (
             parts.scheme not in ("ipp", "ipps")
             or not allowed
-            or parts.username
-            or parts.password
+            or parts.username is not None
+            or parts.password is not None
+            or parts.port == 0
             or parts.query
             or parts.fragment
         ):
@@ -48,7 +51,12 @@ def attribute(tag: int, name: str, value: str | int | bool) -> bytes:
 
 
 def parse_response(data: bytes) -> dict[str, list[str | int]]:
-    if len(data) < 9 or data[0] not in (1, 2) or int.from_bytes(data[2:4]) > 0x00FF:
+    if (
+        len(data) < 9
+        or data[0] not in (1, 2)
+        or int.from_bytes(data[2:4]) > 0x00FF
+        or int.from_bytes(data[4:8]) != 1
+    ):
         raise PrinterError("hardware.printer_rejected")
     result: dict[str, list[str | int]] = {}
     pos, name = 8, ""
@@ -101,7 +109,7 @@ def request(
     )
     connection = (
         http.client.HTTPSConnection(host, port, timeout=15)
-        if uri.startswith("ipps:")
+        if urlsplit(uri).scheme == "ipps"
         else http.client.HTTPConnection(host, port, timeout=15)
     )
     try:

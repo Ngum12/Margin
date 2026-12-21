@@ -148,6 +148,8 @@ class ReviewPointOut(ApiModel):
 
 
 class ReviewQuestionOut(ApiModel):
+    guidance: str = ""
+    visual: bool = False
     id: int
     label: str
     prompt_text: str

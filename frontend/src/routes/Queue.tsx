@@ -1,3 +1,4 @@
+import { StackBoard } from "../exam/StackBoard";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
@@ -18,8 +19,14 @@ const LOW_CONFIDENCE = 0.6;
 
 /** Screen 6: the class's scripts, most uncertain first, with AI progress and review time. */
 export default function Queue() {
-  const { t } = useTranslation();
   const examId = Number(useParams().examId);
+  return <ExamQueue key={examId} examId={examId} />;
+}
+
+function ExamQueue({ examId }: { examId: number }) {
+  const { t } = useTranslation();
+  const [search, setSearch] = useState("");
+  const [pendingOnly, setPendingOnly] = useState(false);
   const { state, reload } = useLoad(() => api.queue(examId), [examId]);
   const check = useLoad(() => api.pageCheck(examId), [examId]);
   const [progress, setProgress] = useState<AiProgress | null>(null);
@@ -28,90 +35,150 @@ export default function Queue() {
     setStarted((n) => n + 1);
   };
 
-  if (state.status === "error") return <ErrorMessage error={state.error} />;
+  if (state.status === "error")
+    return (
+      <div className="panel">
+        <ErrorMessage error={state.error} />
+        <button onClick={reload}>{t("desk.retry")}</button>
+      </div>
+    );
   if (state.status === "loading") return <Loading />;
   const queue = state.data;
+  const needle = search.trim().toLocaleLowerCase();
+  const items = queue.items.filter(
+    (item) =>
+      (!pendingOnly || (item.reviewable && item.status !== "confirmed")) &&
+      ((item.student_name ?? "") + " " + item.student_code).toLocaleLowerCase().includes(needle),
+  );
   const exam = { id: queue.exam_id, title: queue.exam_title, status: queue.exam_status };
 
+  if (queue.exam_status === "draft")
+    return (
+      <section>
+        <ExamHeader exam={exam} />
+        <p className="panel empty-state">{t("sheets.needReady")}</p>
+      </section>
+    );
+  const readyToReview =
+    check.state.status === "ready" &&
+    check.state.data.checked_at !== null &&
+    queue.items.some((item) => item.reviewable && item.status !== "confirmed");
+  const preparation = (
+    <div key="preparation">
+      {check.state.status === "error" && (
+        <div className="panel">
+          <strong>{t("desk.pageCheckFailed")}</strong>
+          <ErrorMessage error={check.state.error} />
+          <button className="button-secondary" onClick={check.reload}>
+            {t("desk.retry")}
+          </button>
+        </div>
+      )}
+      {check.state.status === "ready" && <PageCheck data={check.state.data} onChange={check.set} />}
+      <AiPanel
+        examId={examId}
+        onProgress={reload}
+        pagesChecked={check.state.status === "ready" && check.state.data.checked_at !== null}
+        onStarted={runStarted}
+      />
+      <AiProgressPanel
+        examId={examId}
+        started={started}
+        onUpdate={setProgress}
+        onFinished={reload}
+      />
+    </div>
+  );
+  const scripts = (
+    <div className="panel" key="scripts">
+      <h2>{t("queue.title")}</h2>
+      <p className="muted">{t("queue.help")}</p>
+      {queue.test_model_count > 0 && <TestModelBanner count={queue.test_model_count} />}
+      <RerunExam
+        examId={examId}
+        queue={queue}
+        onDone={() => {
+          reload();
+          runStarted();
+        }}
+      />
+      <p>
+        {t("queue.confirmedCount", {
+          confirmed: queue.confirmed_count,
+          count: queue.items.length,
+        })}
+      </p>
+      <ReviewTime
+        count={queue.timed_count}
+        wall={queue.average_review_seconds}
+        active={queue.average_active_seconds}
+      />
+      {queue.items.length > 0 && (
+        <div className="queue-filter">
+          <input
+            type="search"
+            aria-label={t("desk.findStudent")}
+            placeholder={t("desk.findStudent")}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+            }}
+          />
+          <label>
+            <input
+              type="checkbox"
+              checked={pendingOnly}
+              onChange={(e) => {
+                setPendingOnly(e.target.checked);
+              }}
+            />{" "}
+            {t("desk.onlyReview")}
+          </label>
+          <span role="status">
+            {t("home.confirmedOf", { confirmed: items.length, count: queue.items.length })}
+          </span>
+        </div>
+      )}
+      {queue.items.length === 0 ? (
+        <p className="empty-state">{t("queue.empty")}</p>
+      ) : items.length === 0 ? (
+        <p className="empty-state">{t("desk.noStudents")}</p>
+      ) : (
+        <div className="table-wrap" tabIndex={0} role="region" aria-label={t("queue.title")}>
+          <table className="data-table queue-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("queue.student")}</th>
+                <th scope="col">{t("queue.status")}</th>
+                <th scope="col">{t("queue.checks")}</th>
+                <th scope="col">{t("queue.aiMarks")}</th>
+                <th scope="col">{t("queue.teacherMarks")}</th>
+                <th scope="col">{t("queue.reviewTime")}</th>
+                <th scope="col">
+                  <span className="visually-hidden">{t("common.actions")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <QueueRow
+                  key={item.script_id}
+                  examId={examId}
+                  item={item}
+                  live={progress?.scripts.find((s) => s.script_id === item.script_id)}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
   return (
     <section>
       <ExamHeader exam={exam} />
-      {queue.exam_status === "draft" ? (
-        <p className="panel empty-state">{t("sheets.needReady")}</p>
-      ) : (
-        <>
-          {check.state.status === "ready" && (
-            <PageCheck data={check.state.data} onChange={check.set} />
-          )}
-          <AiPanel
-            examId={examId}
-            onProgress={reload}
-            pagesChecked={check.state.status === "ready" && check.state.data.checked_at !== null}
-            onStarted={runStarted}
-          />
-          <AiProgressPanel
-            examId={examId}
-            started={started}
-            onUpdate={setProgress}
-            onFinished={reload}
-          />
-          <div className="panel">
-            <h2>{t("queue.title")}</h2>
-            <p className="muted">{t("queue.help")}</p>
-            {queue.test_model_count > 0 && <TestModelBanner count={queue.test_model_count} />}
-            <RerunExam
-              examId={examId}
-              queue={queue}
-              onDone={() => {
-                reload();
-                runStarted();
-              }}
-            />
-            <p>
-              {t("queue.confirmedCount", {
-                confirmed: queue.confirmed_count,
-                count: queue.items.length,
-              })}
-            </p>
-            <ReviewTime
-              count={queue.timed_count}
-              wall={queue.average_review_seconds}
-              active={queue.average_active_seconds}
-            />
-            {queue.items.length === 0 ? (
-              <p className="empty-state">{t("queue.empty")}</p>
-            ) : (
-              <div className="table-wrap">
-                <table className="data-table queue-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t("queue.student")}</th>
-                      <th scope="col">{t("queue.status")}</th>
-                      <th scope="col">{t("queue.checks")}</th>
-                      <th scope="col">{t("queue.aiMarks")}</th>
-                      <th scope="col">{t("queue.teacherMarks")}</th>
-                      <th scope="col">{t("queue.reviewTime")}</th>
-                      <th scope="col">
-                        <span className="visually-hidden">{t("common.actions")}</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {queue.items.map((item) => (
-                      <QueueRow
-                        key={item.script_id}
-                        examId={examId}
-                        item={item}
-                        live={progress?.scripts.find((s) => s.script_id === item.script_id)}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </>
-      )}
+      <StackBoard examId={examId} />
+      {readyToReview ? [scripts, preparation] : [preparation, scripts]}
     </section>
   );
 }
@@ -209,11 +276,11 @@ function QueueRow({
 
   return (
     <tr>
-      <td>
+      <td data-label={t("queue.student")}>
         {item.student_name && <span className="strong-link">{item.student_name}</span>}{" "}
         <span className="code">{item.student_code}</span>
       </td>
-      <td>
+      <td data-label={t("queue.status")}>
         <span className={`badge badge-script-${item.status}`}>
           {item.lifecycle ? t(`lifecycle.${item.lifecycle}`) : t(`scriptStatus.${item.status}`)}
           {item.printed && <> · {t("lifecycle.printed")}</>}
@@ -231,7 +298,7 @@ function QueueRow({
         )}
         {live?.state === "queued" && <span className="muted small"> · {t("progress.queued")}</span>}
       </td>
-      <td>
+      <td data-label={t("queue.checks")}>
         {checks.length > 0 ? (
           <ul className="plain-list small">
             {checks.map((check) => (
@@ -242,12 +309,12 @@ function QueueRow({
           <span className="muted">—</span>
         )}
       </td>
-      <td>
+      <td data-label={t("queue.aiMarks")}>
         {item.proposed_total === null
           ? "—"
           : `${String(item.proposed_total)} / ${String(item.max_total)}`}
       </td>
-      <td>
+      <td data-label={t("queue.teacherMarks")}>
         {item.final_total === null
           ? "—"
           : `${String(item.final_total)} / ${String(item.max_total)}`}
@@ -256,7 +323,9 @@ function QueueRow({
           {t("queue.decided", { decided: item.decided_points, total: item.total_points })}
         </span>
       </td>
-      <td>{item.review_seconds === null ? "—" : <Duration seconds={item.review_seconds} />}</td>
+      <td data-label={t("queue.reviewTime")}>
+        {item.review_seconds === null ? "—" : <Duration seconds={item.review_seconds} />}
+      </td>
       <td className="row-end">
         {item.reviewable ? (
           <Link

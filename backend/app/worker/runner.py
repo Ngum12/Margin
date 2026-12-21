@@ -14,7 +14,7 @@ from app.ai.types import ModelUnavailableError
 from app.clock import utcnow
 from app.config import Settings
 from app.db.models import Job, WorkerHeartbeat
-from app.services import automatic_marking, jobs, printing, scan_inbox
+from app.services import automatic_marking, f100c1, jobs, printing, scan_inbox
 from app.worker.handlers import HANDLERS
 
 logger = logging.getLogger(__name__)
@@ -113,13 +113,22 @@ class Worker:
     def _hardware_loop(self) -> None:
         # Long model calls must not postpone scan intake or print reconciliation.
         while not self._stop.is_set():
-            try:
-                self._inbox.tick(self._factory, self._settings)
-                printing.tick(self._factory, self._settings)
-                automatic_marking.tick(self._factory, self._settings)
-            except Exception:
-                logger.exception("Hardware polling failed; will retry")
+            for poll in (self._inbox.tick, automatic_marking.tick, printing.tick):
+                try:
+                    poll(self._factory, self._settings)
+                except Exception:
+                    logger.exception("Polling failed for %s", poll.__module__)
             self._stop.wait(self._settings.worker_poll_seconds)
+
+    def _pen_loop(self) -> None:
+        # Keep scanning, inference and printing independent of a slow photograph.
+        while not self._stop.is_set():
+            try:
+                if f100c1.tick(self._factory, self._settings):
+                    continue
+            except Exception:
+                logger.exception("Virtual pen polling failed")
+            self._stop.wait(max(1.0, self._settings.worker_poll_seconds))
 
     def run_forever(self) -> None:
         self.recover()
@@ -128,6 +137,7 @@ class Worker:
         heartbeat.start()
         hardware = threading.Thread(target=self._hardware_loop, name="hardware", daemon=True)
         hardware.start()
+        threading.Thread(target=self._pen_loop, name="virtual-pen", daemon=True).start()
         logger.info("Worker %s started", self.worker_id)
         try:
             while not self._stop.is_set():
