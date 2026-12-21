@@ -1,14 +1,6 @@
-"""Marked PDFs (Phase 5): each scanned page, turned upright, with the marks in a margin column.
-
-- The cover sheet carries the results box: total, marks per question and the teacher's comments.
-- Each answer page lists the marks of the questions whose evidence is on that page. Where on the
-  page an answer sits is not known (no question regions), so marks go in the margin rather than
-  next to the words.
-- Next to each question, one sign per mark scheme point, as teachers mark: ✓ full marks,
-  ✗ no marks, the marks as a fraction when partly earned (owner, 2026-10-15).
-- Students appear by code only: names are never printed on paper (non-negotiable).
-- The stored page images are read, never changed.
-- Text uses the bundled Noto fonts (app.exports.fonts).
+"""Marked scripts. Original images are read only.
+Coverless papers show confirmed scores independently of handwriting alignment.
+Only the issued answer boxes link a question to a page in the score strip.
 """
 
 from collections.abc import Iterable
@@ -25,7 +17,7 @@ from app.exports import fonts
 from app.exports.labels import labels
 from app.exports.notation import pretty
 from app.marks import from_half_marks
-from app.redpen.draw_pdf import draw_layout
+from app.redpen.draw_pdf import draw_cross, draw_layout, draw_tick
 from app.services.results import PointResult, QuestionResult, ScriptResult
 
 PAGE_W, PAGE_H = A4
@@ -100,14 +92,78 @@ def _footer(canvas: Canvas, result: ScriptResult, words: dict[str, str]) -> None
     teacher = result.confirmed_by_name or "-"
     canvas.setFillColorRGB(0.35, 0.35, 0.35)
     text = words["footer"].format(teacher=teacher)
+    if result.script.automatic:
+        text = words["auto_footer"]
     width = fonts.text_width(text, FONT, 8)
     fonts.draw(canvas, (PAGE_W - width) / 2, MARGIN / 2, text, FONT, 8)
     canvas.setFillColorRGB(0, 0, 0)
 
 
+def _fit(
+    canvas: Canvas, x: float, y: float, text: str, width: float, size: float, font: str = BOLD
+) -> None:
+    clean = fonts.printable(" ".join(text.split()))
+    canvas.saveState()
+    canvas.translate(x, y)
+    canvas.scale(min(1, width / max(1, fonts.text_width(clean, font, size))), 1)
+    fonts.draw(canvas, 0, 0, clean, font, size)
+    canvas.restoreState()
+
+
+def _strip(
+    canvas: Canvas,
+    result: ScriptResult,
+    questions: list[QuestionResult],
+    heading: str,
+    words: dict[str, str],
+) -> float:
+    """A separate area above the image. Return the height reserved for it."""
+    y = PAGE_H - MARGIN - HEADER
+    width = PAGE_W - 2 * MARGIN
+    canvas.saveState()
+    canvas.setFillColorRGB(0.16, 0.14, 0.20)
+    canvas.roundRect(MARGIN, y - 26, width, 26, 4, fill=1, stroke=0)
+    canvas.setFillColorRGB(1, 1, 1)
+    _fit(canvas, MARGIN + 10, y - 17, "MARGIN   /   " + heading, width - 210, 10)
+    total = result.total_half
+    if total is not None:
+        score = f"{from_half_marks(total)} / {from_half_marks(result.max_half)}"
+        if result.max_half:
+            score += f"    {100 * total / result.max_half:.1f}".removesuffix(".0") + "%"
+        canvas.setFont(BOLD, 12)
+        canvas.drawRightString(PAGE_W - MARGIN - 10, y - 17, words["total"] + ": " + score)
+    cols = 3
+    for index, q in enumerate(questions):
+        left = MARGIN + index % cols * width / cols
+        bottom = y - 26 - (index // cols + 1) * 22
+        canvas.setFillColorRGB(0.945, 0.958, 0.948)
+        canvas.rect(left, bottom, width / cols - 1, 21, stroke=0, fill=1)
+        canvas.setFillColorRGB(0.12, 0.19, 0.16)
+        _fit(canvas, left + 9, bottom + 7, q.question.label, width / cols - 81, 10)
+        canvas.setFillColorRGB(0.69, 0.12, 0.09)
+        final = q.final_half
+        # A question-level sign belongs in the strip. A mark on handwriting still
+        # requires a confident evidence location.
+        if final == q.question.max_half_marks:
+            draw_tick(canvas, left + width / cols - 81, bottom + 10, 11)
+        elif final == 0:
+            draw_cross(canvas, left + width / cols - 80, bottom + 10, 11)
+        label = "-" if final is None else str(from_half_marks(final))
+        _fit(
+            canvas,
+            left + width / cols - 62,
+            bottom + 7,
+            f"{label} / {from_half_marks(q.question.max_half_marks)}",
+            53,
+            11,
+        )
+    canvas.restoreState()
+    return 34 + ((len(questions) + cols - 1) // cols) * 22
+
+
 def draw_script(
     canvas: Canvas, result: ScriptResult, exam_title: str, data_dir: Path, language: str
-) -> None:
+) -> int:
     words = labels(language)
     code = result.script.student.code
     pages = result.pages
@@ -124,15 +180,23 @@ def draw_script(
         PAGE_W - 2 * MARGIN,
         PAGE_H - 2 * MARGIN - HEADER - FOOTER,
     )
+    coverless = not any(item.page.is_cover for item in pages)
+    known = {qid for item in pages for qid in item.question_ids}
+    complete = all(q.question.id in known for q in result.questions)
+    # When any mapping is missing use one explicitly whole-script summary.
+    # Keep long rubrics legible by giving them additional summary sheets.
+    overflow: list[QuestionResult] = []
     for number, result_page in enumerate(pages, 1):
         page = result_page.page
-        fonts.draw(
+        heading = f"{code} · {words['page']} {number}/{len(pages)} · {exam_title}"
+        _fit(
             canvas,
             MARGIN,
             PAGE_H - MARGIN - 5 * mm,
-            f"{exam_title} · {code} · {words['page']} {number}/{len(pages)}",
-            FONT,
+            heading,
+            PAGE_W - 2 * MARGIN - (230 if result.test_model else 0),
             9,
+            FONT,
         )
         if result.test_model:
             canvas.setFillColorRGB(0.75, 0.1, 0.1)
@@ -144,8 +208,31 @@ def draw_script(
             )
             canvas.setFillColorRGB(0, 0, 0)
         box = cover_box if page.is_cover else answer_box
-        drawn = _draw_image(canvas, data_dir / page.image_path, page.effective_rotation, box)
         layout = result.red_pen.pages.get(page.id) if result.red_pen else None
+        # A reliable margin score and total supersede the emergency summary.
+        shown = (
+            {m.question_id for m in layout.marks if m.kind == "score" and not m.pending}
+            if layout and layout.placed
+            else set()
+        )
+        inline = bool(
+            complete
+            and result_page.question_ids
+            and result_page.question_ids <= shown
+            and layout
+            and (number > 1 or any(m.kind == "total" and not m.pending for m in layout.marks))
+        )
+        if coverless and not inline:
+            here = [q for q in result.questions if q.question.id in result_page.question_ids]
+            if not complete:
+                here = result.questions if number == 1 else []
+            if len(here) > 15:
+                overflow.extend(q for q in here if q not in overflow)
+                here = []
+            title = words["marks_here"] if complete and here else words["results"]
+            reserve = _strip(canvas, result, here, title, words)
+            box = (*answer_box[:3], answer_box[3] - reserve)
+        drawn = _draw_image(canvas, data_dir / page.image_path, page.effective_rotation, box)
         if layout is not None:
             draw_layout(canvas, layout, drawn)
         if page.is_cover:
@@ -174,6 +261,22 @@ def draw_script(
                     column.line(f"{question.question.label}: {pretty(question.comment)}", size=9)
         _footer(canvas, result, words)
         canvas.showPage()
+    count = len(pages)
+    for offset in range(0, len(overflow), 90):
+        count += 1
+        _fit(
+            canvas,
+            MARGIN,
+            PAGE_H - MARGIN - 5 * mm,
+            f"{code} · {exam_title}",
+            PAGE_W - 2 * MARGIN,
+            9,
+        )
+        title = words["test_model"] if result.test_model else words["results"]
+        _strip(canvas, result, overflow[offset : offset + 90], title, words)
+        _footer(canvas, result, words)
+        canvas.showPage()
+    return count
 
 
 def write_marked_pdf(
@@ -192,9 +295,9 @@ def write_marked_pdf(
     canvas.setAuthor("Margin")
     pages = 0
     for result in results:
-        draw_script(canvas, result, exam_title, data_dir, language)
-        pages += len(result.pages)
-        if duplex and len(result.pages) % 2:
+        count = draw_script(canvas, result, exam_title, data_dir, language)
+        pages += count
+        if duplex and count % 2:
             # Never put another student's work on the reverse of this student's last page.
             canvas.showPage()
             pages += 1

@@ -1,3 +1,4 @@
+import { StackBoard } from "../exam/StackBoard";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
@@ -176,6 +177,7 @@ function ExamQueue({ examId }: { examId: number }) {
   return (
     <section>
       <ExamHeader exam={exam} />
+      <StackBoard examId={examId} />
       {readyToReview ? [scripts, preparation] : [preparation, scripts]}
     </section>
   );

@@ -70,3 +70,19 @@ it("reuses the request key after a lost print receipt and rotates it after succe
   expect(keys[0]).toBe(keys[1]);
   expect(keys[2]).not.toBe(keys[1]);
 });
+
+it("offers the marked original and the slip separately without queuing a job", async () => {
+  const api = fakeApi();
+  api.on("GET /api/print-jobs", [200, []]);
+  render(<PrintControls examId={7} scriptId={9} />);
+  await userEvent.setup().selectOptions(screen.getByRole("combobox"), "full");
+  expect(screen.getByRole("link", { name: "Download marked paper PDF" })).toHaveAttribute(
+    "href",
+    "/api/scripts/9/marked.pdf",
+  );
+  expect(screen.getByRole("link", { name: "Download feedback PDF" })).toHaveAttribute(
+    "href",
+    "/api/scripts/9/feedback.pdf",
+  );
+  expect(api.calls.some((c) => c.method === "POST")).toBe(false);
+});

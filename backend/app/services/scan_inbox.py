@@ -1,6 +1,7 @@
 """Stable-file intake and school-scoped QR routing, independent of the HTTP upload flow."""
 
 import hashlib
+import logging
 import os
 import time
 from pathlib import Path
@@ -527,4 +528,15 @@ class InboxPoller:
                 .limit(1)
             )
         if pending is not None:
-            process(factory, settings, pending)
+            try:
+                process(factory, settings, pending)
+            except Exception:
+                # A malformed file must not keep winning the oldest-pending query.
+                # Leave the original in storage and never repeat a partially placed batch.
+                logging.getLogger(__name__).exception("Quarantined scan batch %s", pending)
+                with factory() as db:
+                    batch_row = db.get(ScanBatch, pending)
+                    if batch_row and batch_row.status == "pending":
+                        batch_row.status = "quarantine"
+                        batch_row.error_code = "upload.render_crashed"
+                        db.commit()

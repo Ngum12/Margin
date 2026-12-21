@@ -770,3 +770,18 @@ def test_accept_all_fills_marks_where_the_teacher_only_chose_a_category(
     finals = [(p["final_marks"], p["final_category"]) for p in _points(body["review"])]
     assert finals == [(1, "conceptual_error"), (0, "omitted"), (1, "correct")]
     assert body["review"]["can_confirm"] is True
+
+
+def test_bulk_accept_leaves_whole_question_zero_for_teacher(
+    alice: ApiUser, marked: dict[str, Any], db: Session
+) -> None:
+    script_id = marked["script_ids"][0]
+    initial = _review(alice, script_id)
+    for point in initial["questions"][0]["points"]:
+        row = db.get_one(MarkDecision, _decision_id(db, script_id, point["id"]))
+        row.proposed_half_marks = 0
+    db.commit()
+    response = alice.post(f"/api/scripts/{script_id}/accept-all").json()
+    assert response["accepted"] == 1
+    assert [p["final_marks"] for p in _points(response["review"])] == [None, None, 1]
+    assert not response["review"]["can_confirm"]

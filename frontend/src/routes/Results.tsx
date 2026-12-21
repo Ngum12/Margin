@@ -127,6 +127,9 @@ function ExamResults({ examId }: { examId: number }) {
                     <td>
                       {row.student_name && <span className="strong-link">{row.student_name}</span>}{" "}
                       <span className="code">{row.student_code}</span>
+                      {row.automatic && (
+                        <strong className="muted small"> · {t("stack.auto")}</strong>
+                      )}
                       {row.test_model && (
                         <>
                           {" "}

@@ -331,6 +331,10 @@
       "not_issued": "Issue the paper first.",
       "changed": "The questions changed after the paper was issued. Issue it again.",
       "figure_invalid": "Use a PNG or JPEG picture under the size limit."
+    },
+    "scan": {
+      "read_busy": "A read is already running for this page.",
+      "master_mismatch": "Check the complete code and printed page number against the active master for this exam."
     }
   },
   "issues": {
@@ -444,7 +448,7 @@
     "reason": {
       "before_first_cover": "Comes before the first cover sheet in the file.",
       "follows_unassigned_cover": "Follows a cover sheet that could not be placed.",
-      "qr_damaged": "Cover sheet with a damaged QR code.",
+      "qr_damaged": "QR detected but unreadable. Treated as a cover and skipped in marking. If this is an answer, recover the page first.",
       "qr_unreadable": "Cover sheet found but code unreadable.",
       "qr_conflict": "Two different QR codes on one page.",
       "qr_not_ours": "Cover sheet with a QR code that was not made by this system.",
@@ -457,7 +461,7 @@
       "absent_student": "A scan arrived for an absent student. Check the attendance record.",
       "spare_sheet": "Unassigned spare sheet: confirm the student and page number.",
       "script_locked": "This script is already being marked. Reopen its intake before changing pages.",
-      "candidate_number": "Question paper page: waiting for the candidate number to be read."
+      "candidate_number": "Question paper identified. The candidate is unconfirmed."
     },
     "pageFlag": {
       "no_answer_pages": "Check: only a cover sheet, no answer pages.",
@@ -468,11 +472,25 @@
     "discardShort": "Discard",
     "noScripts": "No scripts yet. Upload the scanned stack above; each student's pages are placed behind their cover sheet.",
     "returnPage": "Return page {{number}} of {{code}} to the unassigned pages",
-    "returnShort": "Unassign"
+    "returnShort": "Unassign",
+    "reviewIdentity": "Check student identity",
+    "groupReview": "Select {{count}} pages for {{name}} to review",
+    "verifyGroup": "Check every header before assigning.",
+    "selectSuggested": "Select {{name}} for review",
+    "inspectHeader": "Check header",
+    "closeHeader": "Close header",
+    "crop": "Candidate number and name area",
+    "reviewHint": "Check all five digits and the name against the register. A new read only suggests a student. Select the correct student above to confirm.",
+    "recoverHint": "Only for an answer page from a photocopied master. Verify the exam, questions and printed page first. Enter its full QR text from the issued paper. Leave uncertain pages here.",
+    "masterCode": "Full code under the QR",
+    "printedPage": "Printed page number",
+    "readAgain": "Read again",
+    "recover": "Recover answer page",
+    "held": "Request saved. This page stays here for teacher confirmation."
   },
   "ai": {
     "title": "AI marking",
-    "help": "The AI transcribes each answer page and proposes marks with evidence. It runs in the background (often overnight). Nothing is final until a teacher confirms it.",
+    "help": "The local model reads answers and proposes marks with evidence. Check held scripts in Paper stack.",
     "start": "Start AI marking",
     "progress": "Waiting: {{waiting}} · AI marked: {{marked}} · Need manual marking: {{flagged}}",
     "running": "Working… ({{count}} tasks left)",
@@ -484,6 +502,7 @@
     "manualReason": {
       "unknown": "The AI could not process this script.",
       "ai": {
+        "intake_check": "Margin could not check these pages. Verify the script before marking.",
         "reader_invalid_output": "The AI could not produce a valid transcription.",
         "marker_invalid_output": "The AI could not propose valid marks for some questions.",
         "no_answer_pages": "This script has no answer pages.",
@@ -565,7 +584,8 @@
     "noDeductions": "The AI did not deduct marks anywhere on this script.",
     "acceptedAll_one": "Accepted {{count}} AI proposal.",
     "acceptedAll_other": "Accepted {{count}} AI proposals.",
-    "acceptAll": "Accept all remaining AI proposals",
+    "checkZero": "Zero proposed for this question. Check the original and decide each point. Bulk acceptance skips this question.",
+    "acceptAll": "Accept remaining proposals except zero-score questions",
     "accept": "Accept",
     "questionTotal": "{{final}} / {{max}}",
     "questionDeducted_one": "AI deducted {{marks}} mark(s) on {{count}} point",
@@ -617,7 +637,7 @@
       "deduction": "Next point where the AI deducted marks",
       "marks": "Give the focused point that many marks",
       "accept": "Accept the AI's proposal for the focused point",
-      "acceptAll": "Accept all remaining AI proposals",
+      "acceptAll": "Accept remaining proposals except zero-score questions",
       "category": "Change the category of the focused point",
       "comment": "Write a comment on the current question",
       "edit": "Edit the transcription of the page shown",
@@ -760,7 +780,8 @@
     "signFull": "Full marks for this point",
     "signNone": "No marks for this point",
     "signPart": "{{marks}} of {{max}} marks for this point",
-    "notPlaced": "The red pen could not be placed on this page: its marks are printed in the margin."
+    "jump": "Select a mark on the paper to review it. Pale marks are suggestions.",
+    "notPlaced": "Check the scores in the review panel. Margin could not reliably position marks on this scan."
   },
   "markingQueue": {
     "title": "Marking queue",
@@ -853,6 +874,8 @@
     },
     "selectStudents": "Choose students",
     "printSelected": "Print selected",
+    "downloadMarked": "Download marked paper PDF",
+    "pdfHelp": "The marked paper includes the scans. The feedback slip is a separate summary. Neither download needs a printer.",
     "downloadSlip": "Download feedback PDF",
     "attendance": "Attendance",
     "absent": "Absent",
@@ -930,7 +953,7 @@
   },
   "automaticMarking": {
     "enabled": "Start marking when scans arrive",
-    "help": "Complete QR scripts start automatically. Plain-paper answers still need an orientation check. Every mark requires teacher confirmation.",
+    "help": "Complete QR scripts start automatically. Choose how to confirm and return work in Paper stack.",
     "addAndRemark": "Match page and re-mark if needed"
   },
   "lifecycle": {
@@ -1152,14 +1175,14 @@
     "space": {
       "lines": "Ruled lines",
       "working": "Working box",
-      "drawing": "Drawing box (teacher marks)",
+      "drawing": "Drawing box · visual assessment",
       "none": "No space"
     },
     "answerLines": "Lines",
     "figure": "Figure",
     "figureAlt": "Figure for this question",
     "removeFigure": "Remove figure",
-    "drawingTeacher": "Drawings are not read by the model. You mark them yourself in review.",
+    "drawingTeacher": "The local vision model checks issued drawing and working boxes. Unclear images need review.",
     "symbols": {
       "label": "Symbols",
       "subscript": "Subscript",
@@ -1181,18 +1204,20 @@
     },
     "note": {
       "matched": "Matched by candidate number and name.",
-      "empty": "No candidate number written.",
+      "empty": "No digits detected. Check the header image.",
       "malformed": "Candidate number could not be read clearly.",
       "bad_check": "Candidate number fails its check digit: probably a misread or a mistake.",
       "unknown_number": "No student in this exam has this candidate number.",
       "name_mismatch": "The name does not match the student with this number.",
       "name_unclear": "The number is valid but the name could not be confirmed.",
-      "unreadable": "The number and name could not be read.",
+      "unreadable": "The reader could not confirm the number. Check the original.",
       "duplicate_page": "This student already has this page.",
       "absent_has_scan": "This student is marked absent.",
       "locked": "This student's script is already being marked.",
       "wrong_student": "This student is not on the exam register.",
-      "sheets_need_ready": "The exam is not ready for scans."
+      "sheets_need_ready": "The exam is not ready for scans.",
+      "confirm_match": "Number and name agree. Verify before assigning.",
+      "manual_review": "Automatic reading is off. Verify the original against the register."
     },
     "assignSuggested": "Assign to {{name}}",
     "typedCode": "Code under the QR",
@@ -1251,5 +1276,82 @@
     "printOffline": "Print status unavailable. Check the printer before requesting another copy.",
     "masterPage": "The printed QR determines the exam and page. Check the written candidate number and name against the register.",
     "verifyMaster": "Assign scan {{page}} from batch #{{batch}} to {{student}} for {{exam}} and re-mark if needed?"
+  },
+  "stack": {
+    "title": "Paper stack",
+    "scanner": "Scan inbox enabled",
+    "upload": "PDF upload",
+    "pen": {
+      "title": "Virtual F100C1",
+      "opt": "Simulation only. Margin plans strokes for all confirmed scripts, including earlier confirmations. Original scans stay unchanged.",
+      "wait": "Waiting for confirmed scripts",
+      "summary": "{{done}} simulated · {{queued}} queued · {{held}} held",
+      "watch": "Watch a script",
+      "replay": "Replay",
+      "pause": "Pause",
+      "resume": "Resume",
+      "page": "Page {{page}} of {{total}}",
+      "complete": "Pass complete",
+      "error": "The preview is unavailable. Refresh and check the scan.",
+      "omitted": "{{number}} uncertain crosses left off the paper",
+      "notice": "Background processing continues when you close this tab. No physical ink.",
+      "finish": "Show final marks",
+      "total": "Total",
+      "alt": "Scan with virtual pen marks"
+    },
+    "modes": {
+      "f100c1": "Automatic · Virtual F100C1",
+      "review": "Teacher confirmation",
+      "pdf": "Automatic · Marked PDF",
+      "full": "Automatic · Full reprint",
+      "feedback": "Automatic · Feedback slip"
+    },
+    "received": "Received",
+    "processing": "In progress",
+    "review": "To check",
+    "ready": "Results ready",
+    "printed": "Printed",
+    "breakdown": "{{automatic}} confirmed automatically · {{printing}} in print queue",
+    "open": "View results",
+    "configure": "Set up marking and return",
+    "policy": "Use an approved scheme and issue question papers with a QR on each side. For new runs only, Margin may finalise marks without individual review when every point has evidence and at least {{threshold}}% model confidence. Zero scores on a whole question, uncertain work and missing pages need review.",
+    "demo": "Test model active. Automatic confirmation is disabled.",
+    "method": "Return method for new scripts",
+    "approve": "Approve automatic marking",
+    "stop": "Require teacher confirmation",
+    "pilot": "Pilot only. Confidence is an estimate. Printing creates new copies. Student release is separate. Switching modes leaves queued print jobs intact.",
+    "hardware": "Scanner and printer settings",
+    "holds": "Check these scripts ({{number}})",
+    "retry": "Retry failed jobs ({{number}})",
+    "retried": "{{number}} jobs queued again.",
+    "saved": "Return settings saved.",
+    "inspect": "Check",
+    "inbox": "Scanner pages to place ({{number}})",
+    "tray": "Upload pages to place ({{number}})",
+    "offline": "Stack status unavailable. Retrying automatically.",
+    "reasons": {
+      "penLayout": "Check the printed labels and page order",
+      "penChanged": "Scan changed or incomplete",
+      "penCheck": "Check the final decisions and total",
+      "penSpace": "No clear space for the pen",
+      "penComment": "Use the marked PDF for comments",
+      "penFailed": "Pen planning failed. Check scan access.",
+      "review": "Teacher confirmation",
+      "zero": "Check zero on question",
+      "pages": "Check pages",
+      "printer": "Check the print queue",
+      "failed": "AI retries exhausted",
+      "manual": "Check the original paper",
+      "teacher": "Teacher-only point",
+      "missing": "Missing assessment",
+      "evidence": "Check evidence",
+      "uncertain": "Uncertain reading",
+      "rules": "Check scoring rules",
+      "visual": "Check the image"
+    },
+    "visual": "Image assessment. Compare the observations with the original. [!] means the two readings differ.",
+    "noVisual": "No reliable image proposal. Inspect the answer before awarding marks.",
+    "auto": "Automatic",
+    "guidance": "Suggested next step"
   }
 }

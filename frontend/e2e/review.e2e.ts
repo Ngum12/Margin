@@ -213,3 +213,20 @@ test("another teacher cannot open the script", async ({ page }) => {
   ).toBeVisible();
   await expect(page.locator("img.viewer-image")).toHaveCount(0);
 });
+
+test("the stack dashboard shows exceptions and blocks unattended mock results", async ({
+  page,
+}) => {
+  await signIn(page, "alice");
+  await page.goto("/exams/1/scans");
+  const board = page.getByRole("region", { name: "Paper stack" });
+  await expect(board).toBeVisible();
+  await board.getByText("Set up marking and return").click();
+  await expect(board.getByRole("combobox")).toHaveValue("review");
+  await expect(board.getByText(/Test model active/)).toBeVisible();
+  await expect(board.locator('option[value="pdf"]')).toHaveJSProperty("disabled", true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await board.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
+    1,
+  );
+});

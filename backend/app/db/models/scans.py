@@ -69,6 +69,7 @@ class Script(IdMixin, TimestampMixin, Base):
         str_enum(ScriptStatus, "script_status"), default=ScriptStatus.WAITING
     )
     reopen_reason: Mapped[str | None] = mapped_column(String(500))
+    automatic: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     confirmed_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"))
     confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     # Set when the AI could not produce valid output: the teacher marks this script by hand.

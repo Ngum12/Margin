@@ -9,7 +9,10 @@ write "points": the separate creditworthy points an examiner would accept, each 
 answers). The points' marks must add up to at least "max_marks"; use question "groups" for
 "any N of M" when more points are listed than marks are available. For calculations, give
 method (kind "M") and accuracy (kind "A", depends_on the method key) points with stable keys.
-For drawing questions set rules.teacher_only true. Write [?] where you are unsure.
+For diagrams, constructions, graphs and maps, separate observable features such as labels,
+positions, scale, directions or relationships. Reserve teacher_only for criteria which cannot
+be judged from the paper or that the examiner explicitly reserves. Use the language of each
+question. Write [?] where you are unsure.
 
 QUESTIONS:
 {document}

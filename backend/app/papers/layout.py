@@ -109,7 +109,7 @@ class PageIdentity:
     page_number: int
     token: str | None  # None in a preview: no code, a watermark instead
     name: str | None = None  # named papers only
-    candidate: str | None = None  # named papers only, formatted ("0147-3")
+    candidate: str | None = None  # named papers only, formatted ("0147-9")
 
 
 TEXTS = {

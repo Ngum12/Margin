@@ -153,6 +153,7 @@ function ReviewScreen({
   const editingRef = useRef(editing);
   // Opening a script shows its top (student, total); only later focus moves scroll.
   const firstFocus = useRef(true);
+  const selectedFromPaper = useRef(false);
   useEffect(() => {
     pagesRef.current = review.pages;
     editingRef.current = editing;
@@ -161,6 +162,10 @@ function ReviewScreen({
     if (focusedId === undefined) return;
     if (firstFocus.current) firstFocus.current = false;
     else pointItems.current.get(focusedId)?.scrollIntoView({ block: "nearest" });
+    if (selectedFromPaper.current) {
+      selectedFromPaper.current = false;
+      return;
+    }
     if (editingRef.current || !focusedEvidence) return;
     const onPage = pagesRef.current.findIndex(
       (p) =>
@@ -183,7 +188,7 @@ function ReviewScreen({
         if (!cancelled) setRedPen(layout);
       })
       .catch(() => {
-        // The red pen is a preview; the review works without it.
+        if (!cancelled) setRedPen(null);
       });
     return () => {
       cancelled = true;
@@ -306,6 +311,10 @@ function ReviewScreen({
   function acceptAll() {
     enqueue(async () => {
       const result = await api.acceptAll(scriptId);
+      const remaining = flatPoints(result.review.questions).findIndex(
+        ({ point }) => point.final_marks === null || point.final_category === null,
+      );
+      if (remaining >= 0 && alive.current) setFocus(remaining);
       return {
         review: result.review,
         notice: t("review.acceptedAll", { count: result.accepted }),
@@ -695,6 +704,26 @@ function ReviewScreen({
               }}
               redPen={redPenOn ? pageMarks : undefined}
               redPenOn={redPenOn}
+              unplaced={redPen?.pages.some((p) => p.page_id === page.id && !p.placed) ?? false}
+              onSelectMark={
+                editing
+                  ? undefined
+                  : (mark) => {
+                      const index = points.findIndex((p) =>
+                        mark.point_id != null
+                          ? p.point.id === mark.point_id
+                          : p.question.id === mark.question_id,
+                      );
+                      if (index < 0) return;
+                      if (index !== focus) {
+                        selectedFromPaper.current = true;
+                        setFocus(index);
+                      } else if (current)
+                        pointItems.current
+                          .get(current.point.id)
+                          ?.scrollIntoView({ block: "nearest" });
+                    }
+              }
               onRedPen={switchRedPen}
               evidence={evidenceBands}
               showEvidence={showEvidence}
@@ -762,6 +791,25 @@ function ReviewScreen({
               </div>
               {currentQuestion.prompt_text && (
                 <p className="question-prompt">{currentQuestion.prompt_text}</p>
+              )}
+              {editable &&
+                currentQuestion.proposed_total === 0 &&
+                currentQuestion.points.some((p) => p.final_marks === null) && (
+                  <p className="notice" role="status">
+                    {t("review.checkZero")}
+                  </p>
+                )}
+              {currentQuestion.visual && (
+                <p className="notice">
+                  {currentQuestion.points.some((p) => p.prompt_version === "visual-box-v1")
+                    ? t("stack.visual")
+                    : t("stack.noVisual")}
+                </p>
+              )}
+              {currentQuestion.guidance && !currentQuestion.comment && (
+                <p className="muted">
+                  <strong>{t("stack.guidance")}</strong> {currentQuestion.guidance}
+                </p>
               )}
               <ol className="points">
                 {currentQuestion.points.map((point) => {

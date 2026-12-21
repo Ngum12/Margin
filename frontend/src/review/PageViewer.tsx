@@ -25,6 +25,8 @@ interface Props {
   // Red pen marks for this page; undefined when switched off or not placed.
   redPen?: RedPenMark[] | undefined;
   redPenOn: boolean;
+  onSelectMark?: ((mark: RedPenMark) => void) | undefined;
+  unplaced?: boolean;
   onRedPen: (on: boolean) => void;
   // Where the selected point's evidence lines are on this page (rule-blue bands).
   evidence: RedPenMark[];
@@ -158,6 +160,16 @@ export function PageViewer(props: Props) {
         </label>
       </div>
       <div className="viewer-notices">
+        {props.redPenOn && props.unplaced && (
+          <p className="notice" role="status">
+            {t("redPen.notPlaced")}
+          </p>
+        )}
+        {props.redPenOn &&
+          props.onSelectMark &&
+          props.redPen?.some((mark) => mark.question_id != null) && (
+            <span className="muted small">{t("redPen.jump")}</span>
+          )}
         {page.auto_rotated && (
           <p className="notice" role="status">
             <span className="badge badge-auto">{t("review.viewer.autoRotated")}</span>{" "}
@@ -217,6 +229,7 @@ export function PageViewer(props: Props) {
           {!page.is_cover && (
             <PageOverlay
               marks={props.redPen}
+              onSelect={props.onSelectMark}
               evidence={props.evidence}
               width={page.width}
               height={page.height}

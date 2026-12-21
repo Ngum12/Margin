@@ -162,6 +162,7 @@ export function ExamDesk({ queueOnly = false }: { queueOnly?: boolean }) {
               </h3>
               <div className="ledger-meta">
                 <StatusBadge status={exam.status} />
+                {exam.status !== "draft" && <Link to={base + "/scans"}>{t("stack.title")}</Link>}
                 {exam.exam_date && (
                   <time dateTime={exam.exam_date}>{dates.format(new Date(exam.exam_date))}</time>
                 )}

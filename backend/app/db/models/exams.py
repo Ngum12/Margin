@@ -51,6 +51,7 @@ class Exam(IdMixin, TimestampMixin, Base):
     released_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     released_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"))
     student_visibility: Mapped[str] = mapped_column(String(20), default="notes")
+    stack_policy: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     auto_start_marking: Mapped[bool] = mapped_column(Boolean, default=True)
     show_scheme_to_students: Mapped[bool] = mapped_column(Boolean, default=False)
     # Question paper settings (app.schemas.paper.PaperSettings): mode, instructions, duration.

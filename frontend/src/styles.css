@@ -1260,6 +1260,32 @@ table.points .col-tools {
   gap: var(--space-3);
 }
 
+.tray .page-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+}
+.check-body {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+}
+.check-body label,
+.check-body input,
+.tray .page-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.check-body input {
+  width: 100%;
+}
+.tray .page-card button,
+.check-body button {
+  white-space: normal;
+  height: auto;
+}
 .page-card {
   display: flex;
   flex-direction: column;

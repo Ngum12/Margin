@@ -30,7 +30,11 @@ _SECTION = re.compile(r"^\s*((?:SECTION|Section|PART|Part|PARTIE|Partie)\s+\w+.*
 _MARKS = re.compile(
     r"[\[(]\s*(\d{1,3})\s*(?:marks?|mark|pts?|points?|points)?\s*[\])]\s*$", re.IGNORECASE
 )
-_DRAWING = re.compile(r"\b(draw|sketch|construct|label the diagram|dessinez|tracez|schéma)\b", re.I)
+_DRAWING = re.compile(
+    r"\b(draw|sketch|construct|label the diagram|plot|map out|"
+    r"dessinez|tracez|construisez|schéma)\b",
+    re.I,
+)
 _WORKING = re.compile(
     r"\b(calculate|work out|show that|solve|find|evaluate|simplify|calculez|résoudre|"
     r"montrer|trouvez|déterminez)\b",
@@ -134,7 +138,7 @@ def parse(text: str) -> MarkSchemeIn:
 def questions_text(scheme: MarkSchemeIn) -> str:
     return "\n\n".join(
         f"Question {q.label} [{q.max_marks} marks]"
-        + (" (drawing: teacher marks)" if q.answer_space == "drawing" else "")
+        + (" (visual answer: assess observable features)" if q.answer_space == "drawing" else "")
         + f"\n{q.prompt_text}"
         for q in scheme.questions
     )

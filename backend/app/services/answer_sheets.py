@@ -224,7 +224,10 @@ def readiness(db: Session, exam_id: int, student_id: int) -> tuple[list[int], bo
         .join(AnswerSheet, IntakePage.answer_sheet_id == AnswerSheet.id)
         .where(
             AnswerSheet.exam_id == exam_id,
-            or_(AnswerSheet.student_id == student_id, AnswerSheet.student_id.is_(None)),
+            or_(
+                AnswerSheet.student_id == student_id,
+                AnswerSheet.student_id.is_(None) & (IntakePage.suggested_student_id == student_id),
+            ),
             IntakePage.page_id.is_(None),
             IntakePage.discarded.is_(False),
         )
@@ -235,7 +238,10 @@ def readiness(db: Session, exam_id: int, student_id: int) -> tuple[list[int], bo
         .join(AnswerSheet, Page.answer_sheet_id == AnswerSheet.id)
         .where(
             AnswerSheet.exam_id == exam_id,
-            or_(AnswerSheet.student_id == student_id, AnswerSheet.student_id.is_(None)),
+            or_(
+                AnswerSheet.student_id == student_id,
+                AnswerSheet.student_id.is_(None) & (Page.suggested_student_id == student_id),
+            ),
             Page.state == PageState.UNASSIGNED,
         )
         .limit(1)

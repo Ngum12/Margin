@@ -26,7 +26,7 @@ from app.db.models.portal import RemarkRequest
 from app.errors import ConflictError, NotFoundError, PermissionDeniedError
 from app.marks import from_half_marks
 from app.schemas.portal import ReleaseIn, RemarkIn, RemarkReply
-from app.services import audit, review
+from app.services import audit, review, vision
 from app.services.access import get_visible_exam, get_visible_script, visible_exams
 from app.services.results import script_results
 from app.services.student_auth import policy
@@ -147,7 +147,9 @@ def detail(db: Session, student: Student, script_id: int) -> dict[str, Any]:
                 "feedback": [
                     {
                         "category": p.final_category,
-                        "evidence": p.evidence,
+                        "evidence": p.evidence
+                        if not vision.needs_image(q.question) or scheme
+                        else "",
                         "pages": result.pages_for_question(q.question.id),
                     }
                     for p in q.points

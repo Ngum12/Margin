@@ -245,6 +245,8 @@ def set_status(db: Session, actor: User, exam_id: int, target: ExamStatus) -> Ex
                 issues=report.blocking + report.readiness,
             )
     before = exam.status.value
+    if target == ExamStatus.DRAFT:
+        exam.stack_policy = None
     exam.status = target
     audit.record(
         db,

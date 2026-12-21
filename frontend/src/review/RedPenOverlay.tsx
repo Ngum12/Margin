@@ -12,12 +12,14 @@ import type { RedPenMark } from "../api/types";
 export function PageOverlay({
   marks,
   evidence,
+  onSelect,
   width,
   height,
   rotation,
 }: {
   marks: RedPenMark[] | undefined;
   evidence: RedPenMark[];
+  onSelect?: ((mark: RedPenMark) => void) | undefined;
   width: number; // stored image size in pixels
   height: number;
   rotation: number; // clockwise degrees applied to show the page upright
@@ -64,7 +66,27 @@ export function PageOverlay({
               <g
                 key={`${mark.kind}-${String(index)}`}
                 className={mark.pending ? "pen-pencil" : undefined}
+                style={
+                  onSelect && mark.question_id != null
+                    ? { pointerEvents: "all", cursor: "pointer" }
+                    : undefined
+                }
+                onPointerDown={(event) => {
+                  if (onSelect && mark.question_id != null) event.stopPropagation();
+                }}
+                onClick={() => {
+                  if (mark.question_id != null) onSelect?.(mark);
+                }}
               >
+                {onSelect && mark.point_id != null && (
+                  <rect
+                    x={mark.x * uprightW - mark.size * uprightH * 0.1}
+                    y={(mark.y - mark.size * 0.68) * uprightH}
+                    width={mark.size * uprightH * 1.1}
+                    height={mark.size * uprightH * 1.2}
+                    fill="transparent"
+                  />
+                )}
                 <RedPenShape mark={mark} w={uprightW} h={uprightH} />
               </g>
             ))}

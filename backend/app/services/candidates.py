@@ -19,6 +19,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
+import zxingcpp
 from PIL import Image
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
@@ -39,10 +40,11 @@ from app.db.models import (
     Upload,
 )
 from app.errors import ConflictError
-from app.papers.layout import DIGIT_BOX_X, HEADER_MM, PAGE_H, PAGE_W
+from app.papers.layout import DIGIT_BOX_X, HEADER_MM, PAGE_H, PAGE_W, TOP_QR
 from app.services import audit
 from app.services.roster import eligible_student, exam_students
 from app.sheets.candidate import parse_candidate
+from app.sheets.tokens import parse_payload
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +96,8 @@ def decide(db: Session, exam: Exam, number_text: str, name_text: str) -> Decisio
     name = name_text.strip()
     parsed = parse_candidate(number_text)
     if parsed.number is None:
+        if "?" in number_text:
+            return Decision(None, _by_name(name, students) if name else None, "unreadable")
         suggestion = _by_name(name, students) if name else None
         return Decision(None, suggestion, parsed.problem.value if parsed.problem else "unreadable")
     student = next((s for s in students if s.candidate_number == parsed.number), None)
@@ -103,28 +107,65 @@ def decide(db: Session, exam: Exam, number_text: str, name_text: str) -> Decisio
     if not name or not student.display_name:
         return Decision(None, student.id, "name_unclear")
     score = _similarity(name, student.display_name)
-    if score >= NAME_AGREES:
-        return Decision(student.id, student.id, "matched")
     other = _by_name(name, students)
     if other is not None and other != student.id:
         return Decision(None, None, "name_mismatch")
-    return Decision(None, student.id, "name_unclear" if score >= 0.35 else "name_mismatch")
+    if score >= NAME_AGREES:
+        return Decision(student.id, student.id, "matched")
+    if score < 0.35:
+        return Decision(None, None, "name_mismatch")
+    return Decision(None, student.id, "name_unclear")
 
 
-def header_strip(image_path: Path, rotation: int) -> bytes:
-    """The candidate-number and name part of the header, upright, as PNG bytes."""
+def _header_region(upright: Image.Image, token: str | None) -> tuple[int, int, int, int]:
+    """Use the issued upper QR as a local anchor, even with a border around the page.
+
+    Photos can be curved. Do not extrapolate the skew of the left corner across the
+    whole sheet. Pad the vertical range and keep the original image unchanged.
+    """
+    w, h = upright.size
+    # Fallback for flat scans where only the lower code survives.
+    fallback = (round(w * 0.42), 0, w, round(h * (HEADER_MM + 5) / PAGE_H))
+    if token is None:
+        return fallback
+    anchors = []
+    for code in zxingcpp.read_barcodes(
+        upright, formats=zxingcpp.BarcodeFormats(zxingcpp.BarcodeFormat.QRCode)
+    ):
+        if parse_payload(code.text).token != token:
+            continue
+        pos = code.position
+        corners = (pos.top_left, pos.top_right, pos.bottom_left, pos.bottom_right)
+        x = sum(pt.x for pt in corners) / 4
+        y = sum(pt.y for pt in corners) / 4
+        if 0 < x < 0.4 * w and 0 < y < 0.35 * h:
+            anchors.append((x, y))
+    if len(anchors) != 1:
+        return fallback
+    x, y = anchors[0]
+    x0, y0, size = TOP_QR
+    # Conservative margins around the printed boxes and name. Use image dimensions
+    # for scale to allow perspective and avoid depending on the QR quiet zone.
+    left = min(w * 0.46, x + (DIGIT_BOX_X - x0 - size / 2 - 24) * w / PAGE_W)
+    top = max(0.0, y - (y0 + size / 2 + 10) * h / PAGE_H)
+    bottom = min(h, y + (HEADER_MM - y0 - size / 2 + 2) * h / PAGE_H)
+    return round(left), round(top), w, round(bottom)
+
+
+def header_strip(image_path: Path, rotation: int, token: str | None = None) -> bytes:
+    """The exact upright field image used for both teacher preview and recognition."""
     with Image.open(image_path) as source:
         upright = source.convert("RGB").rotate(-rotation, expand=True)
-        left = round(upright.width * (DIGIT_BOX_X - 4) / PAGE_W)
-        bottom = round(upright.height * (HEADER_MM + 1) / PAGE_H)
-        strip = upright.crop((left, 0, upright.width, bottom))
+        strip = upright.crop(_header_region(upright, token))
         strip.thumbnail((1600, 600))
         buffer = io.BytesIO()
         strip.save(buffer, "PNG")
     return buffer.getvalue()
 
 
-def read_strip(settings: Settings, image_path: Path, rotation: int) -> tuple[CandidateRead, str]:
+def read_strip(
+    settings: Settings, image_path: Path, rotation: int, token: str | None = None
+) -> tuple[CandidateRead, str]:
     """Ask the local model to read the strip. Returns what it read and "model@version#prompt"."""
     client = ollama_client(settings)
     model = resolve_model(client, settings.reader_model)
@@ -133,7 +174,7 @@ def read_strip(settings: Settings, image_path: Path, rotation: int) -> tuple[Can
         model.name,
         prompt.render(),
         CandidateRead.model_json_schema(),
-        images=[header_strip(image_path, rotation)],
+        images=[header_strip(image_path, rotation, token)],
     )
     try:
         read = CandidateRead.model_validate_json(raw)
@@ -149,7 +190,9 @@ def identify(factory: sessionmaker[Session], settings: Settings, payload: dict[s
     if "intake_page_id" in payload:
         _identify_intake(factory, settings, int(payload["intake_page_id"]))
     elif "page_id" in payload:
-        _identify_page(factory, settings, int(payload["page_id"]))
+        _identify_page(
+            factory, settings, int(payload["page_id"]), review_only=bool(payload.get("review_only"))
+        )
 
 
 def _record(db: Session, entity: str, entity_id: int, model: str, decision: Decision) -> None:
@@ -181,7 +224,8 @@ def _identify_intake(factory: sessionmaker[Session], settings: Settings, item_id
             return
         image = settings.data_dir / item.image_path
         rotation = item.rotation
-    read, model = read_strip(settings, image, rotation)
+        token = sheet.token
+    read, model = read_strip(settings, image, rotation, token)
     with factory() as db:
         item = db.get_one(IntakePage, item_id)
         if item.page_id or item.discarded or item.identification_model:
@@ -201,7 +245,9 @@ def _identify_intake(factory: sessionmaker[Session], settings: Settings, item_id
         db.commit()
 
 
-def _identify_page(factory: sessionmaker[Session], settings: Settings, page_id: int) -> None:
+def _identify_page(
+    factory: sessionmaker[Session], settings: Settings, page_id: int, *, review_only: bool = False
+) -> None:
     from app.services import uploads
 
     with factory() as db:
@@ -213,7 +259,8 @@ def _identify_page(factory: sessionmaker[Session], settings: Settings, page_id: 
             return
         image = settings.data_dir / page.image_path
         rotation = page.effective_rotation
-    read, model = read_strip(settings, image, rotation)
+        token = sheet.token
+    read, model = read_strip(settings, image, rotation, token)
     with factory() as db:
         page = db.get_one(Page, page_id)
         if page.state != PageState.UNASSIGNED or page.identification_model:
@@ -221,6 +268,8 @@ def _identify_page(factory: sessionmaker[Session], settings: Settings, page_id: 
         upload = db.get_one(Upload, page.upload_id)
         exam = db.get_one(Exam, upload.exam_id)
         decision = decide(db, exam, read.candidate_number, read.name)
+        if review_only and decision.student_id is not None:
+            decision = Decision(None, decision.student_id, "confirm_match")
         page.identification_model = model
         page.suggested_student_id = decision.suggested_id
         page.identification_note = decision.note

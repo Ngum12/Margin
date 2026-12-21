@@ -1,6 +1,6 @@
 """Permanent candidate numbers with a check digit (D-077).
 
-A student writes the same number on every photocopied question-paper page, e.g. ``0147-3``:
+A student writes the same number on every photocopied question-paper page, e.g. ``0147-9``:
 four digits of the school-wide number and one Luhn check digit. The check digit catches every
 single wrong digit and almost every swap of two neighbouring digits, so a misread number is
 recognised as wrong instead of being matched to another student.
@@ -44,7 +44,7 @@ class ParsedCandidate:
 
 
 def parse_candidate(text: str) -> ParsedCandidate:
-    """Accept ``0147-3``, ``01473`` or ``0147 3``; anything uncertain is a problem, not a guess."""
+    """Accept ``0147-9``, ``01479`` or ``0147 9``; anything uncertain is a problem, not a guess."""
     cleaned = re.sub("[\\s\\-\u2013\u2014_.]", "", text or "")
     if not cleaned or set(cleaned) <= {"?"}:
         return ParsedCandidate(None, CandidateProblem.EMPTY)

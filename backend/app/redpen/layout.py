@@ -59,6 +59,7 @@ class Mark:
     question_id: int | None = None
     point_id: int | None = None
     pending: bool = False
+    evidence_aligned: bool = False
 
 
 @dataclass
@@ -153,6 +154,11 @@ def layout_page(
                     question_id=question.question_id,
                     point_id=point.point_id,
                     pending=point.pending,
+                    evidence_aligned=(
+                        len(point.refs) == 1
+                        and band_of_line.get(point.refs[0]) == (target, target)
+                        and (point.sign != CROSS or cross_line == point.refs[0])
+                    ),
                 ),
             )
         if start_span is not None:
@@ -194,7 +200,12 @@ def layout_page(
             start = max(0.985 - len(marks) * step, band.left)
             dy = band.height * 0.75
         layout.marks.extend(
-            replace(mark, x=start + number * step, y=mark.y + dy)
+            replace(
+                mark,
+                x=start + number * step,
+                y=mark.y + dy,
+                evidence_aligned=mark.evidence_aligned and dy == 0,
+            )
             for number, mark in enumerate(marks)
         )
     _write_leftover_notes(layout, bands, line_height)

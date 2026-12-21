@@ -561,3 +561,69 @@ def test_class_pdf_rechecks_access_and_confirmation_at_execution(
     assert export is not None
     assert export.status == ExportStatus.FAILED
     assert export.file_path is None
+
+
+def test_coverless_script_shows_scores_even_without_alignment(
+    alice: ApiUser, marked: dict[str, Any], db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.db.models import AnswerSheet, PaperBox, Question
+
+    script = db.get_one(Script, marked["a"])
+    questions = list(
+        db.scalars(
+            select(Question).where(Question.exam_id == script.exam_id).order_by(Question.position)
+        )
+    )
+    assert len(questions) == len(script.pages) == 2
+    for n, (q, pg) in enumerate(zip(questions, script.pages, strict=True), 1):
+        sheet = AnswerSheet(
+            exam_id=script.exam_id,
+            student_id=script.student_id,
+            page_number=n,
+            layout="paper",
+            token=f"test{n}",
+        )
+        db.add(sheet)
+        db.flush()
+        pg.is_cover = False
+        pg.answer_sheet_id = sheet.id
+        db.add(
+            PaperBox(
+                exam_id=script.exam_id,
+                question_id=q.id,
+                page_number=n,
+                kind="lines",
+                x_mm=15,
+                y_mm=30,
+                width_mm=150,
+                height_mm=25,
+            )
+        )
+    db.commit()
+    monkeypatch.setattr("app.services.red_pen.align", lambda *args: None)
+    url = f"/api/scripts/{script.id}/marked.pdf"
+    pdf = pdfium.PdfDocument(alice.get(url).content)
+    try:
+        assert len(pdf) == 2
+        for n, q in enumerate(questions):
+            text = pdf[n].get_textpage().get_text_range()
+            assert q.label in text
+            assert questions[1 - n].label not in text
+            assert "Total: 2 / 3" in text
+            assert "66.7%" in text
+            assert "Ama Fon" not in text
+    finally:
+        pdf.close()
+    for pg in script.pages:
+        pg.answer_sheet_id = None
+    db.commit()
+    count, text = _pdf_text(alice.get(url).content)
+    assert count == 2
+    assert all(q.label in text for q in questions)
+    assert "Total: 2 / 3" in text
+    slip = alice.get(f"/api/scripts/{script.id}/feedback.pdf")
+    count, text = _pdf_text(slip.content)
+    assert count == 1
+    assert "66.7%" in text
+    assert "Name two properties." in text
+    assert "Review next" in text

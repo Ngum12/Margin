@@ -41,6 +41,7 @@ from app.services.access import get_visible_exam, visible_exams
 from app.services.ai_marking import mark_key, transcribe_key
 from app.services.roster import class_students, eligible_student, exam_students
 from app.services.splitting import SheetOwner, place_pages
+from app.sheets.tokens import parse_payload
 
 logger = logging.getLogger(__name__)
 
@@ -489,6 +490,124 @@ def _exam_pages(db: Session, actor: User, exam_id: int, page_ids: list[int]) -> 
     if len(pages) != len(set(page_ids)):
         raise NotFoundError("Page")
     return _ExamPages(exam, pages)
+
+
+_RECOVERABLE = {
+    UnassignedReason.QR_DAMAGED,
+    UnassignedReason.QR_UNREADABLE,
+    UnassignedReason.FOLLOWS_UNASSIGNED_COVER,
+    UnassignedReason.BEFORE_FIRST_COVER,
+}
+
+
+def header_token(db: Session, page: Page) -> str | None:
+    """Preview only a held page, with the same crop as its next identification job."""
+    if page.state != PageState.UNASSIGNED:
+        raise NotFoundError("Page")
+    if page.unassigned_reason in _RECOVERABLE and page.answer_sheet_id is None:
+        return None
+    if page.unassigned_reason == UnassignedReason.CANDIDATE_NUMBER and page.answer_sheet_id:
+        sheet = db.get(AnswerSheet, page.answer_sheet_id)
+        if (
+            sheet
+            and sheet.active
+            and sheet.layout == "master"
+            and sheet.exam_id == page.upload.exam_id
+        ):
+            return sheet.token
+    raise NotFoundError("Page")
+
+
+def reread_candidate(
+    db: Session,
+    actor: User,
+    exam_id: int,
+    page_id: int,
+    code: str | None,
+    page_number: int | None,
+    settings: Settings,
+) -> None:
+    """Recover a single unassigned master. Never replace a known link or place a retry."""
+    found = _exam_pages(db, actor, exam_id, [page_id])
+    page = found.pages[0]
+    if (
+        found.exam.status in (ExamStatus.DRAFT, ExamStatus.COMPLETED)
+        or found.exam.released_at
+        or page.script_id is not None
+    ):
+        raise ConflictError("Exam must be ready", code="exam.sheets_need_ready")
+    current = header_token(db, page)
+    key = f"identify-candidate:page:{page.id}"
+    prior = db.scalar(select(Job).where(Job.idempotency_key == key))
+    if prior and prior.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+        raise ConflictError("Identification in progress", code="scan.read_busy")
+    previous = page.unassigned_reason
+    if current is None:
+        # The register code and a bare token are insufficient. Require the complete
+        # checked page code plus an independently entered printed page number.
+        token = parse_payload((code or "").strip().upper()).token
+        sheet = (
+            db.scalar(
+                select(AnswerSheet).where(
+                    AnswerSheet.exam_id == exam_id,
+                    AnswerSheet.active.is_(True),
+                    AnswerSheet.layout == "master",
+                    AnswerSheet.token == token,
+                    AnswerSheet.page_number == page_number,
+                    AnswerSheet.student_id.is_(None),
+                )
+            )
+            if token and page_number
+            else None
+        )
+        if sheet is None:
+            raise ConflictError("Check the issued code and page", code="scan.master_mismatch")
+        page.answer_sheet_id = sheet.id
+        page.is_cover = False
+        page.related_page_id = None
+        page.unassigned_reason = UnassignedReason.CANDIDATE_NUMBER
+        # No other page gets a new identity or follows this page on a later selection.
+        for child in db.scalars(
+            select(Page).where(
+                Page.upload_id == page.upload_id,
+                Page.related_page_id == page.id,
+                Page.state == PageState.UNASSIGNED,
+                Page.unassigned_reason == UnassignedReason.FOLLOWS_UNASSIGNED_COVER,
+            )
+        ):
+            child.related_page_id = None
+            child.unassigned_reason = UnassignedReason.BEFORE_FIRST_COVER
+    elif code is not None or page_number is not None:
+        raise ConflictError("Cannot override a linked page", code="scan.master_mismatch")
+    page.identification_model = None
+    page.identification_note = None
+    page.suggested_student_id = None
+    if settings.ai_backend == "mock":
+        page.identification_note = "manual_review"
+    else:
+        job = jobs.enqueue(
+            db,
+            JobType.IDENTIFY_CANDIDATE,
+            {"page_id": page.id},
+            key,
+            max_attempts=settings.job_max_attempts,
+            requeue=True,
+        )
+        # Reused jobs retain their previous payload unless explicitly replaced.
+        job.payload = {"page_id": page.id, "review_only": True}
+    page_check.clear_check(found.exam)
+    audit.record(
+        db,
+        actor=actor,
+        entity_type="page",
+        entity_id=page.id,
+        action="reread_candidate",
+        new_value={
+            "previous_reason": previous,
+            "sheet_id": page.answer_sheet_id,
+            "review_only": True,
+        },
+    )
 
 
 def pages_mutable(db: Session, script: Script) -> bool:

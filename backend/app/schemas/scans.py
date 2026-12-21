@@ -12,6 +12,12 @@ class CoverSheetRowOut(ApiModel):
     code: str
     display_name: str | None
     has_sheet: bool
+    candidate_number: str | None = None
+
+
+class RereadIn(ApiModel):
+    code: str | None = Field(default=None, max_length=40)
+    page_number: int | None = Field(default=None, ge=1)
 
 
 class UploadOut(ApiModel):

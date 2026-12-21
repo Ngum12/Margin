@@ -324,3 +324,133 @@ describe("cover sheets screen", () => {
     expect(await screen.findByText(en.sheets.needReady)).toBeInTheDocument();
   });
 });
+
+describe("recover a question-paper page", () => {
+  it("shows the finished result and queues only the selected page for review", async () => {
+    const api = setup();
+    api.on("GET /api/exams/7/unassigned-pages", [
+      200,
+      [
+        trayPage({
+          id: 42,
+          unassigned_reason: "candidate_number",
+          identification_note: "name_mismatch",
+          suggested_student_id: 1,
+        }),
+      ],
+    ]);
+    api.on("POST /api/exams/7/pages/42/reread", [204]);
+    renderApp("/exams/7/scans");
+    const user = userEvent.setup();
+    expect(await screen.findByText(en.paper.note.name_mismatch)).toBeInTheDocument();
+    expect(screen.queryByText(en.scans.reason.candidate_number)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Select Ama Fon/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: en.scans.inspectHeader }));
+    expect(screen.getByAltText(en.scans.crop)).toHaveAttribute(
+      "src",
+      "/api/pages/42/candidate-header",
+    );
+    await user.click(screen.getByRole("button", { name: en.scans.readAgain }));
+    expect(await screen.findByText(en.scans.held)).toBeInTheDocument();
+    expect(api.calls.find((c) => c.path.endsWith("/42/reread"))?.body).toEqual({});
+    expect(api.calls.some((c) => c.path.endsWith("/pages/assign"))).toBe(false);
+  });
+  it("requires the page code and printed page number to recover a cover", async () => {
+    const api = setup();
+    api.on("POST /api/exams/7/pages/12/reread", [204]);
+    renderApp("/exams/7/scans");
+    const user = userEvent.setup();
+    const card = (await screen.findByText(en.scans.reason.qr_damaged)).closest("li");
+    if (!card) throw new Error("missing page");
+    await user.click(within(card).getByRole("button", { name: en.scans.inspectHeader }));
+    const btn = within(card).getByRole("button", { name: en.scans.recover });
+    expect(btn).toBeDisabled();
+    await user.type(screen.getByLabelText(en.scans.masterCode), "MA1-DEMO");
+    await user.type(screen.getByLabelText(en.scans.printedPage), "2");
+    await user.click(btn);
+    expect(api.calls.find((c) => c.path.endsWith("/12/reread"))?.body).toEqual({
+      code: "MA1-DEMO",
+      page_number: 2,
+    });
+  });
+});
+
+describe("held pages from one upload", () => {
+  const same = [0, 1, 2].map((i) =>
+    trayPage({
+      id: 40 + i,
+      source_page_index: i,
+      unassigned_reason: "candidate_number",
+      identification_note: "name_unclear",
+      suggested_student_id: 1,
+    }),
+  );
+  it("preselects only the suggested group and waits for teacher confirmation", async () => {
+    const api = setup();
+    api.on("GET /api/exams/7/unassigned-pages", [
+      200,
+      [...same, { ...same[0], id: 48, upload_id: 8 }],
+    ]);
+    renderApp("/exams/7/scans");
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: /Select 3 pages for Ama Fon/ }));
+    expect(screen.getByLabelText(en.scans.assignTo)).toHaveValue("1");
+    expect(screen.getByRole("button", { name: "Assign selected (3)" })).toBeEnabled();
+    expect(api.calls.some((c) => c.path.endsWith("/pages/assign"))).toBe(false);
+  });
+  it("does not group a file containing a conflicting name", async () => {
+    const api = setup();
+    api.on("GET /api/exams/7/unassigned-pages", [
+      200,
+      [...same, { ...same[0], id: 48, source_page_index: 3, identification_note: "name_mismatch" }],
+    ]);
+    renderApp("/exams/7/scans");
+    expect(await screen.findByText(en.paper.note.name_mismatch)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Select [0-9]+ pages/ })).toBeNull();
+  });
+});
+
+it("keeps automatic return opt-in and directs the teacher to the failed script", async () => {
+  const api = setup();
+  const sample = {
+    mode: "review",
+    flags: [{ id: 41, code: "EDGE01", reason: "zero", label: "2(b)" }],
+    counts: {
+      received: 3,
+      processing: 1,
+      review: 1,
+      ready: 1,
+      automatic: 0,
+      printed: 0,
+      printing: 0,
+      failed: 0,
+    },
+    local: true,
+    watching: true,
+    printer: false,
+    unplaced: 0,
+    inbox: 0,
+    threshold: 0.95,
+  };
+  api.on("GET /api/exams/7/stack", [200, sample]);
+  api.on("PUT /api/exams/7/stack", [200, { ...sample, mode: "pdf" }]);
+  const user = userEvent.setup();
+  renderApp("/exams/7/scans");
+  const panel = within(await screen.findByRole("region", { name: en.stack.title }));
+  expect(panel.getByText("EDGE01")).toBeVisible();
+  expect(panel.getByRole("link", { name: en.stack.inspect })).toHaveAttribute(
+    "href",
+    "/exams/7/review/41",
+  );
+  await user.click(panel.getByText(en.stack.configure));
+  const select = panel.getByRole("combobox");
+  expect(select).toHaveValue("review");
+  expect(panel.getByRole("option", { name: en.stack.modes.full })).toBeDisabled();
+  await user.selectOptions(select, "pdf");
+  expect(api.calls.some((c) => c.method === "PUT" && c.path.endsWith("/stack"))).toBe(false);
+  await user.click(panel.getByRole("button", { name: en.stack.approve }));
+  expect(api.calls.find((c) => c.method === "PUT" && c.path.endsWith("/stack"))?.body).toEqual({
+    mode: "pdf",
+  });
+});

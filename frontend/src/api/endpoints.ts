@@ -126,6 +126,11 @@ export const api = {
     request<ScriptsOverview>("GET", `/api/exams/${String(examId)}/scripts`),
   tray: (examId: number) =>
     request<ScanPage[]>("GET", `/api/exams/${String(examId)}/unassigned-pages`),
+  candidateHeaderUrl: (pageId: number) => `/api/pages/${String(pageId)}/candidate-header`,
+  rereadPage: (examId: number, pageId: number, recovery?: { code: string; page_number: number }) =>
+    request<undefined>("POST", `/api/exams/${String(examId)}/pages/${String(pageId)}/reread`, {
+      json: recovery ?? {},
+    }),
   assignPages: (examId: number, pageIds: number[], studentId: number) =>
     request<undefined>("POST", `/api/exams/${String(examId)}/pages/assign`, {
       json: { page_ids: pageIds, student_id: studentId },

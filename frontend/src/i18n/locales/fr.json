@@ -331,6 +331,10 @@
       "not_issued": "Éditez d'abord le sujet.",
       "changed": "Les questions ont changé depuis l'édition du sujet. Éditez-le à nouveau.",
       "figure_invalid": "Utilisez une image PNG ou JPEG sous la taille limite."
+    },
+    "scan": {
+      "read_busy": "La lecture de cette page est en cours.",
+      "master_mismatch": "Vérifiez le code complet et le numéro de page sur le sujet original de cet examen."
     }
   },
   "issues": {
@@ -444,7 +448,7 @@
     "reason": {
       "before_first_cover": "Se trouve avant la première fiche de couverture du fichier.",
       "follows_unassigned_cover": "Suit une fiche de couverture qui n'a pas pu être placée.",
-      "qr_damaged": "Fiche de couverture dont le code QR est abîmé.",
+      "qr_damaged": "Code QR détecté mais illisible. Page traitée comme couverture et exclue de la correction. Si elle contient une réponse, récupérez-la d’abord.",
       "qr_unreadable": "Fiche de couverture trouvée, mais code illisible.",
       "qr_conflict": "Deux codes QR différents sur la même page.",
       "qr_not_ours": "Fiche de couverture avec un code QR qui ne provient pas de ce système.",
@@ -457,7 +461,7 @@
       "absent_student": "Une copie est arrivée pour un élève absent. Vérifiez sa présence.",
       "spare_sheet": "Feuille supplémentaire : confirmez l’élève et le numéro de page.",
       "script_locked": "La correction a commencé. Vérifiez la copie avant de modifier ses pages.",
-      "candidate_number": "Page de sujet : lecture du numéro de candidat en attente."
+      "candidate_number": "Sujet identifié. Candidat à confirmer."
     },
     "pageFlag": {
       "no_answer_pages": "À vérifier : seulement une fiche de couverture, aucune page de réponse.",
@@ -468,11 +472,25 @@
     "discardShort": "Écarter",
     "noScripts": "Aucune copie pour l'instant. Déposez la pile numérisée ci-dessus ; les pages de chaque élève sont placées derrière sa fiche de couverture.",
     "returnPage": "Remettre la page {{number}} de {{code}} parmi les pages non attribuées",
-    "returnShort": "Retirer"
+    "returnShort": "Retirer",
+    "reviewIdentity": "Vérifier l’identité de l’élève",
+    "groupReview": "Sélectionner {{count}} pages pour {{name}} à vérifier",
+    "verifyGroup": "Vérifiez chaque en-tête avant d’attribuer les pages.",
+    "selectSuggested": "Sélectionner {{name}} pour vérification",
+    "inspectHeader": "Vérifier l’en-tête",
+    "closeHeader": "Fermer l’en-tête",
+    "crop": "Zone du numéro et du nom du candidat",
+    "reviewHint": "Vérifiez les cinq chiffres et le nom dans le registre. La relecture propose seulement un élève. Confirmez votre choix en haut.",
+    "recoverHint": "Uniquement pour une page de réponse photocopiée. Vérifiez l’examen, les questions et la pagination. Recopiez le code complet du sujet original. En cas de doute, laissez la page ici.",
+    "masterCode": "Code complet sous le QR",
+    "printedPage": "Numéro de page imprimé",
+    "readAgain": "Relire",
+    "recover": "Récupérer la page de réponse",
+    "held": "Demande enregistrée. Cette page attend votre confirmation."
   },
   "ai": {
     "title": "Correction par l'IA",
-    "help": "L'IA transcrit chaque page de réponse et propose des notes avec des justifications. Elle travaille en arrière-plan (souvent la nuit). Rien n'est définitif avant la validation d'un enseignant.",
+    "help": "Le modèle local lit les réponses et propose des notes justifiées. Vérifiez les copies signalées dans Pile de copies.",
     "start": "Lancer la correction par l'IA",
     "progress": "En attente : {{waiting}} · Corrigées par l'IA : {{marked}} · À corriger à la main : {{flagged}}",
     "running": "En cours… ({{count}} tâches restantes)",
@@ -484,6 +502,7 @@
     "manualReason": {
       "unknown": "L'IA n'a pas pu traiter cette copie.",
       "ai": {
+        "intake_check": "Margin n’a pas pu vérifier ces pages. Contrôlez la copie avant la correction.",
         "reader_invalid_output": "L'IA n'a pas pu produire une transcription valide.",
         "marker_invalid_output": "L'IA n'a pas pu proposer de notes valides pour certaines questions.",
         "no_answer_pages": "Cette copie n'a aucune page de réponse.",
@@ -565,7 +584,8 @@
     "noDeductions": "L'IA n'a retiré aucun point sur cette copie.",
     "acceptedAll_one": "{{count}} proposition de l'IA acceptée.",
     "acceptedAll_other": "{{count}} propositions de l'IA acceptées.",
-    "acceptAll": "Accepter toutes les propositions restantes de l'IA",
+    "checkZero": "Zéro proposé. Vérifiez la copie et notez chaque point. L’acceptation groupée ignore cette question.",
+    "acceptAll": "Accepter les autres propositions sauf les questions à zéro",
     "accept": "Accepter",
     "questionTotal": "{{final}} / {{max}}",
     "questionDeducted_one": "L'IA a retiré {{marks}} point(s) de note sur {{count}} critère",
@@ -617,7 +637,7 @@
       "deduction": "Critère suivant où l'IA a retiré des points",
       "marks": "Donner ce nombre de points au critère sélectionné",
       "accept": "Accepter la proposition de l'IA pour le critère sélectionné",
-      "acceptAll": "Accepter toutes les propositions restantes de l'IA",
+      "acceptAll": "Accepter les autres propositions sauf les questions à zéro",
       "category": "Changer la catégorie du critère sélectionné",
       "comment": "Écrire un commentaire sur la question en cours",
       "edit": "Modifier la transcription de la page affichée",
@@ -760,7 +780,8 @@
     "signFull": "Tous les points pour ce critère",
     "signNone": "Aucun point pour ce critère",
     "signPart": "{{marks}} point(s) sur {{max}} pour ce critère",
-    "notPlaced": "Le stylo rouge n'a pas pu être placé sur cette page : ses notes sont imprimées dans la marge."
+    "jump": "Sélectionnez une annotation pour la vérifier. Les annotations pâles sont des suggestions.",
+    "notPlaced": "Vérifiez les notes dans le volet de correction. Le positionnement sur cette page est incertain."
   },
   "markingQueue": {
     "title": "Copies à corriger",
@@ -853,6 +874,8 @@
     },
     "selectStudents": "Choisir les élèves",
     "printSelected": "Imprimer la sélection",
+    "downloadMarked": "Télécharger la copie corrigée en PDF",
+    "pdfHelp": "La copie corrigée inclut les pages numérisées. La fiche est un résumé séparé. Aucune imprimante nécessaire.",
     "downloadSlip": "Télécharger la fiche PDF",
     "attendance": "Présences",
     "absent": "Absent",
@@ -930,7 +953,7 @@
   },
   "automaticMarking": {
     "enabled": "Démarrer la correction à l’arrivée des scans",
-    "help": "Les copies QR complètes démarrent automatiquement. Vérifiez l’orientation des pages sans QR. Chaque note doit être confirmée par l’enseignant.",
+    "help": "Les copies QR complètes démarrent automatiquement. Choisissez le mode de retour dans Pile de copies.",
     "addAndRemark": "Associer la page et recorriger si nécessaire"
   },
   "lifecycle": {
@@ -1152,14 +1175,14 @@
     "space": {
       "lines": "Lignes",
       "working": "Cadre de calcul",
-      "drawing": "Cadre de dessin (corrigé par l'enseignant)",
+      "drawing": "Cadre de dessin · évaluation visuelle",
       "none": "Aucun espace"
     },
     "answerLines": "Lignes",
     "figure": "Figure",
     "figureAlt": "Figure de cette question",
     "removeFigure": "Retirer la figure",
-    "drawingTeacher": "Les dessins ne sont pas lus par le modèle. Vous les corrigez vous-même pendant la revue.",
+    "drawingTeacher": "Le modèle visuel local examine les dessins et calculs. Vérifiez les images incertaines.",
     "symbols": {
       "label": "Symboles",
       "subscript": "Indice",
@@ -1181,18 +1204,20 @@
     },
     "note": {
       "matched": "Associée par numéro de candidat et nom.",
-      "empty": "Aucun numéro de candidat écrit.",
+      "empty": "Aucun chiffre détecté. Vérifiez l’image de l’en-tête.",
       "malformed": "Le numéro de candidat n'a pas pu être lu clairement.",
       "bad_check": "Le chiffre de contrôle du numéro est faux : erreur de lecture ou d'écriture probable.",
       "unknown_number": "Aucun élève de cette épreuve n'a ce numéro de candidat.",
       "name_mismatch": "Le nom ne correspond pas à l'élève qui a ce numéro.",
       "name_unclear": "Le numéro est valide mais le nom n'a pas pu être confirmé.",
-      "unreadable": "Le numéro et le nom n'ont pas pu être lus.",
+      "unreadable": "Le numéro n’a pas pu être confirmé. Vérifiez l’original.",
       "duplicate_page": "Cet élève a déjà cette page.",
       "absent_has_scan": "Cet élève est marqué absent.",
       "locked": "La copie de cet élève est déjà en cours de correction.",
       "wrong_student": "Cet élève n'est pas sur la liste de l'épreuve.",
-      "sheets_need_ready": "L'épreuve n'est pas prête pour les numérisations."
+      "sheets_need_ready": "L'épreuve n'est pas prête pour les numérisations.",
+      "confirm_match": "Le numéro et le nom concordent. Vérifiez avant d’attribuer la page.",
+      "manual_review": "Lecture automatique désactivée. Vérifiez l’original avec le registre."
     },
     "assignSuggested": "Attribuer à {{name}}",
     "typedCode": "Code sous le QR",
@@ -1251,5 +1276,82 @@
     "printOffline": "État de l’impression indisponible. Vérifiez l’imprimante avant de demander une autre copie.",
     "masterPage": "Le QR imprimé détermine l’examen et la page. Vérifiez le numéro de candidat et le nom manuscrits dans le registre.",
     "verifyMaster": "Associer le scan {{page}} du lot n° {{batch}} à {{student}} pour {{exam}} et recorriger si nécessaire ?"
+  },
+  "stack": {
+    "title": "Pile de copies",
+    "scanner": "Réception activée",
+    "upload": "Dépôt PDF",
+    "pen": {
+      "title": "F100C1 virtuel",
+      "opt": "Simulation uniquement. Margin prépare les tracés de toutes les copies validées, y compris les précédentes. Les originaux restent intacts.",
+      "wait": "En attente de copies validées",
+      "summary": "{{done}} simulées · {{queued}} en attente · {{held}} à vérifier",
+      "watch": "Voir une copie",
+      "replay": "Rejouer",
+      "pause": "Pause",
+      "resume": "Reprendre",
+      "page": "Page {{page}} sur {{total}}",
+      "complete": "Tracé terminé",
+      "error": "Aperçu indisponible. Actualisez et vérifiez la copie.",
+      "omitted": "{{number}} croix incertaines omises",
+      "notice": "Le traitement continue après la fermeture de cet onglet. Aucune encre physique.",
+      "finish": "Voir la correction",
+      "total": "Total",
+      "alt": "Copie avec les annotations du stylo virtuel"
+    },
+    "modes": {
+      "f100c1": "Automatique · F100C1 virtuel",
+      "review": "Validation manuelle",
+      "pdf": "Automatique · PDF corrigé",
+      "full": "Automatique · Réimpression",
+      "feedback": "Automatique · Fiche bilan"
+    },
+    "received": "Reçues",
+    "processing": "En cours",
+    "review": "À vérifier",
+    "ready": "Résultats prêts",
+    "printed": "Imprimées",
+    "breakdown": "{{automatic}} validées automatiquement · {{printing}} en impression",
+    "open": "Voir les résultats",
+    "configure": "Configurer la correction et le retour",
+    "policy": "Utilisez un barème approuvé et un sujet avec un QR par face. Pour les nouveaux traitements, Margin peut valider sans contrôle individuel si chaque point a une preuve et une confiance du modèle de {{threshold}} % ou plus. Les questions à zéro, lectures incertaines et pages manquantes restent à vérifier.",
+    "demo": "Modèle de test actif. Validation automatique désactivée.",
+    "method": "Retour des nouvelles copies",
+    "approve": "Autoriser la validation automatique",
+    "stop": "Exiger la validation manuelle",
+    "pilot": "Pilote. La confiance est estimée. Impression sur feuilles neuves. La publication reste séparée. Les tâches déjà envoyées restent en file.",
+    "hardware": "Réglages du matériel",
+    "holds": "Copies à vérifier ({{number}})",
+    "retry": "Relancer les tâches échouées ({{number}})",
+    "retried": "{{number}} tâches relancées.",
+    "saved": "Réglages enregistrés.",
+    "inspect": "Vérifier",
+    "inbox": "Pages du scanner à attribuer ({{number}})",
+    "tray": "Pages déposées à attribuer ({{number}})",
+    "offline": "État indisponible. Nouvel essai automatique.",
+    "reasons": {
+      "penLayout": "Vérifiez les numéros des questions et l’ordre des pages",
+      "penChanged": "Numérisation modifiée ou incomplète",
+      "penCheck": "Vérifiez les décisions et la note finale",
+      "penSpace": "Espace insuffisant pour le stylo",
+      "penComment": "Consultez les commentaires sur le PDF corrigé",
+      "penFailed": "Échec du tracé. Vérifiez l’accès aux pages.",
+      "review": "Validation manuelle",
+      "zero": "Vérifier le zéro à la question",
+      "pages": "Vérifier les pages",
+      "printer": "Vérifier l’impression",
+      "failed": "Échec après plusieurs tentatives",
+      "manual": "Revoir la copie",
+      "teacher": "Point réservé au professeur",
+      "missing": "Note manquante",
+      "evidence": "Vérifier la preuve",
+      "uncertain": "Lecture incertaine",
+      "rules": "Vérifier les règles",
+      "visual": "Vérifier l’image"
+    },
+    "visual": "Évaluation visuelle. Comparez les observations à la copie. [!] indique un désaccord.",
+    "noVisual": "Pas de proposition visuelle fiable. Examinez la réponse.",
+    "auto": "Automatique",
+    "guidance": "Prochaine étape conseillée"
   }
 }

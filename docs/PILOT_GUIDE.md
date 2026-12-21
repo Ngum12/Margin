@@ -12,7 +12,7 @@ Ready-made pilot papers are in `docs/pilot/`: paste `chemistry.txt`, `economics.
 
 
 1. **Students.** Add the class (Classes, or Registers). Every student gets a candidate number
-   such as `0147-3`. Print sign-in slips (Student access) or read the numbers out; students
+   such as `0147-9`. Print sign-in slips (Student access) or read the numbers out; students
    copy their number into their exercise book. The last digit is a check digit, so most
    copying mistakes are caught.
 2. **Questions.** In the exam setup, type the questions or paste them under "Original and

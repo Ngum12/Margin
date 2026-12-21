@@ -18,6 +18,7 @@ class ResultQuestionOut(ApiModel):
 
 
 class ResultRowOut(ApiModel):
+    automatic: bool = False
     script_id: int
     student_code: str
     student_name: str | None

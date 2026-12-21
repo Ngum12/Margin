@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { api } from "../api/endpoints";
 import { request } from "../api/client";
 import { ErrorMessage, Loading } from "./ui";
 import { useLoad } from "./useLoad";
@@ -343,9 +344,15 @@ export function PrintControls({
         </details>
       )}
       {scriptId && (
-        <a className="button-secondary" href={`/api/scripts/${String(scriptId)}/feedback.pdf`}>
-          {t("hardware.downloadSlip")}
-        </a>
+        <div className="actions">
+          <a className="button-secondary" href={api.markedPdfUrl(scriptId)}>
+            {t("hardware.downloadMarked")}
+          </a>
+          <a className="button-secondary" href={`/api/scripts/${String(scriptId)}/feedback.pdf`}>
+            {t("hardware.downloadSlip")}
+          </a>
+          <span className="muted small">{t("hardware.pdfHelp")}</span>
+        </div>
       )}
       {sent && <p role="status">{t("hardware.queued")}</p>}
       {error != null && <ErrorMessage error={error} />}

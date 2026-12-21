@@ -155,6 +155,7 @@ class RedPenMarkOut(ApiModel):
     question_id: int | None
     point_id: int | None
     pending: bool
+    evidence_aligned: bool = False
 
 
 class RedPenCommentOut(ApiModel):

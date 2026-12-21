@@ -1,7 +1,7 @@
 """Exports (Phase 5) and the export guard (Phase 4).
 
 Every export takes its scripts from ``exportable_scripts`` or checks ``require_confirmed``:
-nothing a teacher has not confirmed can ever be exported (brief, non-negotiable). Every export is
+Automatic results are labelled and excluded from training archives. Every export is
 audited. Files are written under MARGIN_DATA_DIR and served only through authenticated endpoints.
 """
 
@@ -193,6 +193,7 @@ def dataset_preview(db: Session, actor: User) -> list[ConsentCount]:
                     Script.exam_id == exam.id,
                     Script.status == ScriptStatus.CONFIRMED,
                     Script.confirmed_at.is_not(None),
+                    Script.automatic.is_(False),
                 )
                 .group_by(Student.training_consent)
             ).all()
@@ -210,7 +211,9 @@ def consented_scripts(db: Session, exam: Exam) -> list[Script]:
     school = db.get(School, exam.school_class.school_id)
     if not school or not school.portal_settings.get("training_consent", False):
         return []
-    return [s for s in exportable_scripts(db, exam) if s.student.training_consent]
+    return [
+        s for s in exportable_scripts(db, exam) if not s.automatic and s.student.training_consent
+    ]
 
 
 def request_dataset(

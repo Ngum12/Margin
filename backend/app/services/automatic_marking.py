@@ -1,6 +1,9 @@
 """Automatic eligibility checks; the durable queue remains the only work scheduler."""
 
+import logging
+
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
@@ -32,28 +35,45 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> int:
             .where(Exam.auto_start_marking.is_(True), Script.status == ScriptStatus.WAITING)
         )
         for script in candidates:
-            exam = db.get_one(Exam, script.exam_id)
-            if not eligible(db, exam, script):
-                continue
-            if db.scalar(select(Job.id).where(Job.idempotency_key == transcribe_key(script.id))):
-                continue
-            job = jobs.enqueue(
-                db,
-                JobType.TRANSCRIBE_SCRIPT,
-                {"script_id": script.id},
-                transcribe_key(script.id),
-                max_attempts=settings.job_max_attempts,
-            )
-            if job.attempts == 0:
-                queued += 1
-            if exam.status == ExamStatus.READY:
-                exam.status = ExamStatus.MARKING
+            try:
+                with db.begin_nested():
+                    exam = db.get_one(Exam, script.exam_id)
+                    if not eligible(db, exam, script):
+                        continue
+                    if db.scalar(
+                        select(Job.id).where(Job.idempotency_key == transcribe_key(script.id))
+                    ):
+                        continue
+                    job = jobs.enqueue(
+                        db,
+                        JobType.TRANSCRIBE_SCRIPT,
+                        {"script_id": script.id},
+                        transcribe_key(script.id),
+                        max_attempts=settings.job_max_attempts,
+                    )
+                    if exam.status == ExamStatus.READY:
+                        exam.status = ExamStatus.MARKING
+                        audit.record(
+                            db,
+                            actor=None,
+                            entity_type="exam",
+                            entity_id=exam.id,
+                            action="automatic_marking_started",
+                        )
+                if job.attempts == 0:
+                    queued += 1
+            except SQLAlchemyError:
+                # Database faults need a clean transaction on the next poll.
+                raise
+            except Exception:
+                logging.getLogger(__name__).exception("Intake held for script %s", script.id)
+                script.manual_reason = "ai.intake_check"
                 audit.record(
                     db,
                     actor=None,
-                    entity_type="exam",
-                    entity_id=exam.id,
-                    action="automatic_marking_started",
+                    entity_type="script",
+                    entity_id=script.id,
+                    action="intake_check_failed",
                 )
         db.commit()
     return queued

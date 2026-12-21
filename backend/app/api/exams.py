@@ -221,6 +221,8 @@ def automatic_marking(
     exam = exam_service.get_exam(db, user, exam_id)
     old = exam.auto_start_marking
     exam.auto_start_marking = data.enabled
+    if not data.enabled:
+        exam.stack_policy = None
     if old != data.enabled:
         audit.record(
             db,

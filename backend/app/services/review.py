@@ -3,8 +3,7 @@ confirm and reopen, and review time.
 
 Rules:
 - Every change writes exactly one audit event per changed item, with old and new values.
-- Nothing the AI proposed is final until a teacher decides it; a script is final only when a
-  teacher confirms it, and a confirmed script is locked until reopened.
+- Manual review and opt-in automatic confirmation both lock a script until reopened.
 - Review time is stored in the school database only and is never sent anywhere.
 """
 
@@ -56,7 +55,7 @@ from app.schemas.review import (
     ScriptReviewOut,
     TranscriptionVersionOut,
 )
-from app.services import audit, jobs, transcripts
+from app.services import audit, coaching, jobs, transcripts, vision
 from app.services.access import get_visible_exam, get_visible_script
 from app.services.ai_marking import script_is_done
 from app.services.decisions import current_decisions, exam_questions
@@ -247,14 +246,39 @@ def accept_point(db: Session, actor: User, script_id: int, point_id: int) -> Non
 
 
 def accept_all(db: Session, actor: User, script_id: int) -> int:
-    """Accept the AI's proposal for every point that has no final mark yet. Teacher decisions are
+    """Skip whole-question zeros and manual items. Teacher decisions are
     kept: a point the teacher already marked is skipped, and a category the teacher chose before
     accepting stays (owner's review, 2026-10-15: changing categories first left marks empty)."""
     script = _editable_script(db, actor, script_id)
     accepted = 0
-    for decision in current_decisions(db, [script.id]).values():
-        if decision.final_half_marks is None:
-            accepted += _accept(db, actor, decision, "accept_all", keep_category=True)
+    decisions = current_decisions(db, [script.id])
+    for question in exam_questions(db, script.exam_id):
+        # A whole-question zero must be reviewed individually. Text alone cannot
+        # distinguish a missed answer from a blank response on the original.
+        rows = {p.id: decisions.get((script.id, p.id)) for p in question.points}
+        proposed = {pid: d.proposed_half_marks if d else None for pid, d in rows.items()}
+        if (
+            question.answer_space == "drawing"
+            or score_question(question, proposed) == 0
+            or any(
+                d
+                and d.prompt_version == vision.VERSION
+                and (
+                    d.error_category == ErrorCategory.TRANSCRIPTION_UNCERTAIN
+                    or (d.confidence or 0) < 0.95
+                )
+                for d in rows.values()
+            )
+        ):
+            continue
+        for point in question.points:
+            decision = rows[point.id]
+            if (
+                decision is not None
+                and decision.final_half_marks is None
+                and not (point.rules or {}).get("teacher_only", False)
+            ):
+                accepted += _accept(db, actor, decision, "accept_all", keep_category=True)
     if accepted:
         _touch(script)
     return accepted
@@ -479,6 +503,7 @@ def confirm(db: Session, actor: User, script_id: int) -> None:
     now = utcnow()
     old_status = script.status
     script.status = ScriptStatus.CONFIRMED
+    script.automatic = False
     script.confirmed_by_id = actor.id
     script.confirmed_at = now
     session = _open_session(db, script.id, actor.id)
@@ -494,6 +519,10 @@ def confirm(db: Session, actor: User, script_id: int) -> None:
         old_value={"status": old_status.value},
         new_value={"status": script.status.value, "confirmed_at": now.isoformat()},
     )
+    from app.services.stacks import queue_return
+
+    db.flush()
+    queue_return(db, db.get_one(Exam, script.exam_id), script)
     _update_exam_completion(db, actor, script.exam_id)
 
 
@@ -522,6 +551,7 @@ def reopen(db: Session, actor: User, script_id: int, *, reason: str | None = Non
         "confirmed_by_id": script.confirmed_by_id,
     }
     script.status = ScriptStatus.IN_REVIEW
+    script.automatic = False
     script.confirmed_by_id = None
     script.confirmed_at = None
     audit.record(
@@ -967,8 +997,23 @@ def script_review(db: Session, actor: User, script_id: int) -> ScriptReviewOut:
             totals.final_half = (totals.final_half or 0) + final_capped
         totals.deductions += deductions
         totals.deducted_half += deducted
+        complete = all(p.final_marks is not None for p in points)
+        guidance = coaching.advice(
+            question,
+            final_capped if complete else proposed_capped,
+            [
+                (p.final_category if complete else p.error_category, p.description)
+                for p in points
+                if (p.final_marks if complete else p.proposed_marks) is not None
+                and ((p.final_marks if complete else p.proposed_marks) or 0) < p.max_marks
+            ],
+            actor.preferred_language.value,
+            exam.show_scheme_to_students,
+        )
         question_out.append(
             ReviewQuestionOut(
+                guidance=guidance,
+                visual=vision.needs_image(question),
                 id=question.id,
                 label=question.label,
                 prompt_text=question.prompt_text,

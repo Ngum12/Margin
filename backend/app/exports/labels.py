@@ -16,6 +16,7 @@ LABELS: dict[str, dict[str, str]] = {
         "ai_model": "AI model",
         "test_model": "Test model: not real AI marking",
         "missing": "Missing:",
+        "auto_footer": "Marked automatically under the scheme. No individual teacher review.",
         "footer": "Marked with Margin AI assistance, reviewed and confirmed by {teacher}",
     },
     "fr": {
@@ -33,6 +34,7 @@ LABELS: dict[str, dict[str, str]] = {
         "ai_model": "Modèle d'IA",
         "test_model": "Modèle de test : pas une vraie correction par IA",
         "missing": "Manque :",
+        "auto_footer": "Correction automatique selon le barème. Aucun contrôle individuel.",
         "footer": "Corrigé avec l'aide de l'IA Margin, revu et confirmé par {teacher}",
     },
 }

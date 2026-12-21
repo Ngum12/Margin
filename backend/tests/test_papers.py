@@ -152,9 +152,9 @@ def _paper_scheme() -> dict[str, Any]:
     }
 
 
-def _ready_paper_exam(alice: ApiUser, class_id: int) -> dict[str, Any]:
+def _ready_paper_exam(alice: ApiUser, class_id: int, subject: str = "chemistry") -> dict[str, Any]:
     exam = alice.post(
-        "/api/exams", json={"class_id": class_id, "subject_code": "chemistry", "title": "Mock"}
+        "/api/exams", json={"class_id": class_id, "subject_code": subject, "title": "Mock"}
     ).json()
     saved = alice.put(f"/api/exams/{exam['id']}/mark-scheme", json=_paper_scheme())
     assert saved.status_code == 200, saved.text
@@ -523,3 +523,96 @@ def test_a_photo_on_a_small_pdf_page_is_rendered_at_full_size(tmp_path: Path) ->
     page = manifest["pages"][0]
     assert page["height"] >= 2338  # the long side of A4 at 200 dpi, not 6 inches at 200 dpi
     assert page["qr_texts"] == [code]
+
+
+def test_candidate_crop_tracks_the_expected_upper_code_on_a_bordered_photo(tmp_path: Path) -> None:
+    from app.services.candidates import header_strip
+    from app.sheets.tokens import new_token, payload_for
+
+    token = new_token()
+    barcode = io.BytesIO()
+    segno.make(payload_for(token), error="h", micro=False).save(barcode, kind="png", scale=4)
+    photo = Image.new("RGB", (1500, 2250), "white")
+    photo.paste(Image.open(barcode), (210, 307))
+    # Digit and name markers are both outside the old fixed crop.
+    photo.paste("red", (850, 342, 1080, 399))
+    photo.paste("blue", (900, 449, 1190, 460))
+    for turn in (0, 90, 180, 270):
+        path = tmp_path / "rotated.png"
+        photo.rotate(turn, expand=True).save(path)
+        crop = Image.open(io.BytesIO(header_strip(path, turn, token)))
+        assert (255, 0, 0) in set(crop.get_flattened_data())
+        assert (0, 0, 255) in set(crop.get_flattened_data())
+        other = Image.open(io.BytesIO(header_strip(path, turn, new_token())))
+        assert (0, 0, 255) not in set(other.get_flattened_data())
+
+
+def test_recover_master_requires_full_matching_code_and_never_assigns_on_retry(
+    app: FastAPI, world: World, factory: Factory, settings: Settings
+) -> None:
+    from app.db.models import Exam, ExamStatus, Job
+    from tests.scan_builder import answer_page
+
+    alice = ApiUser(app, "alice")
+    student = factory.student(world.class_a, "AAAAAA", "Ada Lovelace")
+    exam_id = _ready_paper_exam(alice, world.class_a.id)["id"]
+    base = f"/api/exams/{exam_id}"
+    alice.post(f"{base}/paper/issue")
+    master = render_pdf_pages(alice.get(f"{base}/paper.pdf").content)
+    code = _read_qr(master[0])["texts"][0]
+    upload_pdf(alice, exam_id, ScanBuilder().add(answer_page(1)).add(answer_page(2)).build())
+    with app.state.sessionmaker() as db:
+        page, child = list(db.scalars(select(Page).order_by(Page.source_page_index)))
+        pid, cid = page.id, child.id
+        db.get_one(Exam, exam_id).status = ExamStatus.MARKING
+        page.is_cover = True
+        page.unassigned_reason = UnassignedReason.QR_DAMAGED
+        child.unassigned_reason = UnassignedReason.FOLLOWS_UNASSIGNED_COVER
+        child.related_page_id = pid
+        number = format_number(db.get_one(Student, student.id).candidate_number)
+        db.commit()
+    endpoint = f"{base}/pages/{pid}/reread"
+    preview = f"/api/pages/{pid}/candidate-header"
+    assert alice.get(preview).headers["cache-control"] == "private, no-store"
+    assert ApiUser(app, "bruno").get(preview).status_code == 404
+    for wrong in (
+        {},
+        {"code": code.split("-")[1], "page_number": 1},
+        {"code": code, "page_number": 2},
+    ):
+        assert alice.post(endpoint, json=wrong).status_code == 409
+    with FakeOllama() as fake:
+        fake.default_reply = json.dumps({"candidate_number": number, "name": "Ada Lovelace"})
+        local = settings.model_copy(update={"ai_backend": "ollama", "model_base_url": fake.url})
+        app.state.settings = local
+        try:
+            assert alice.post(endpoint, json={"code": code, "page_number": 1}).status_code == 204
+            assert alice.post(endpoint, json={}).status_code == 409
+            run_jobs(app)
+            with app.state.sessionmaker() as db:
+                page = db.get_one(Page, pid)
+                assert page.state == PageState.UNASSIGNED
+                assert not page.is_cover
+                assert page.identification_note == "confirm_match"
+                assert page.suggested_student_id == student.id
+                assert page.answer_sheet_id
+                assert db.get_one(AnswerSheet, page.answer_sheet_id).page_number == 1
+                assert db.get_one(Page, cid).related_page_id is None
+                assert db.get_one(Page, cid).answer_sheet_id is None
+                assert db.scalar(
+                    select(Job).where(Job.idempotency_key == f"identify-candidate:page:{pid}")
+                )
+            assert alice.post(endpoint, json={"code": code, "page_number": 1}).status_code == 409
+            assert alice.post(endpoint, json={}).status_code == 204
+            run_jobs(app)
+            assert len(fake.requests) == 2
+            assert (
+                alice.post(
+                    f"{base}/pages/assign", json={"student_id": student.id, "page_ids": [pid]}
+                ).status_code
+                == 204
+            )
+            assert alice.post(endpoint, json={}).status_code == 409
+            assert alice.get(preview).status_code == 404
+        finally:
+            app.state.settings = settings

@@ -1,0 +1,197 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import { request } from "../api/client";
+import { ErrorMessage } from "../components/ui";
+import { useLoad } from "../components/useLoad";
+import { PenConsole, type PenRow } from "./PenConsole";
+import "./stack.css";
+
+const modes = ["review", "f100c1", "pdf", "full", "feedback"] as const;
+type Mode = (typeof modes)[number];
+type Board = {
+  counts: {
+    received: number;
+    processing: number;
+    ready: number;
+    automatic: number;
+    printed: number;
+    printing: number;
+    review: number;
+    failed: number;
+  };
+  pen?: PenRow[];
+  mode: Mode;
+  flags: { id: number; code: string; label: string; reason: string }[];
+  inbox: number;
+  unplaced: number;
+  local: boolean;
+  watching: boolean;
+  printer: boolean;
+  threshold: number;
+};
+
+export function StackBoard({ examId }: { examId: number }) {
+  const { t } = useTranslation();
+  const base = "/exams/" + String(examId);
+  const url = `/api/exams/${String(examId)}/stack` as const;
+  const { state, reload, set } = useLoad(() => request<Board>("GET", url), [examId], 5000);
+  const [choice, setChoice] = useState<Mode | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  if (state.status === "loading") return null;
+  if (state.status === "error") return <p className="muted">{t("stack.offline")}</p>;
+  const board = state.data;
+  const c = board.counts;
+  const selected = choice ?? board.mode;
+  async function run(retry: boolean) {
+    setBusy(true);
+    setError(null);
+    setMessage("");
+    try {
+      if (retry) {
+        const result = await request<{ queued: number }>("POST", `${url}/retry`);
+        setMessage(t("stack.retried", { number: result.queued }));
+      } else {
+        const result = await request<Board>("PUT", url, { json: { mode: selected } });
+        set(result);
+        setChoice(null);
+        setMessage(t("stack.saved"));
+      }
+      reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const percent = c.received ? Math.round((c.ready * 100) / c.received) : 0;
+  return (
+    <section className="stack-board" aria-label={t("stack.title")}>
+      <div className="stack-top">
+        <div>
+          <span className="stack-label">
+            {board.watching ? t("stack.scanner") : t("stack.upload")}
+          </span>
+          <h2>{t("stack.title")}</h2>
+        </div>
+        <div className="stack-mode">{t("stack.modes." + board.mode)}</div>
+      </div>
+      <div className="stack-stats">
+        {(["received", "processing", "review", "ready", "printed"] as const).map((k) => (
+          <div key={k} className={k === "review" && c.review ? "stack-alert" : ""}>
+            <strong>{c[k]}</strong>
+            <span>{t("stack." + k)}</span>
+          </div>
+        ))}
+      </div>
+      <div
+        className="stack-progress"
+        role="progressbar"
+        aria-label={t("stack.ready")}
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <span style={{ width: String(percent) + "%" }} />
+      </div>
+      <div className="stack-body">
+        <div className="stack-line">
+          <span>{t("stack.breakdown", { automatic: c.automatic, printing: c.printing })}</span>
+          <Link to={base + "/results"}>{t("stack.open")}</Link>
+        </div>
+        {board.mode === "f100c1" && <PenConsole key={examId} rows={board.pen ?? []} />}
+        <details className="stack-controls">
+          <summary>{t("stack.configure")}</summary>
+          <p>{t("stack.policy", { threshold: Math.round(board.threshold * 100) })}</p>
+          {!board.local && <p className="notice">{t("stack.demo")}</p>}
+          <div className="stack-form">
+            <label>
+              {t("stack.method")}
+              <select
+                value={selected}
+                disabled={busy}
+                onChange={(e) => {
+                  setMessage("");
+                  setChoice(e.target.value as Mode);
+                }}
+              >
+                {modes.map((m) => (
+                  <option
+                    key={m}
+                    value={m}
+                    disabled={
+                      m !== "review" &&
+                      (!board.local || (m !== "pdf" && m !== "f100c1" && !board.printer))
+                    }
+                  >
+                    {t("stack.modes." + m)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              disabled={busy || board.mode === selected}
+              onClick={() => void run(false)}
+            >
+              {selected === "review" ? t("stack.stop") : t("stack.approve")}
+            </button>
+          </div>
+          {selected === "f100c1" && <p>{t("stack.pen.opt")}</p>}
+          <p className="muted">
+            {t("stack.pilot")} <Link to="/settings">{t("stack.hardware")}</Link>
+          </p>
+        </details>
+        {(board.inbox > 0 || board.unplaced > 0) && (
+          <div className="stack-line">
+            {board.inbox > 0 && (
+              <Link to="/capture">{t("stack.inbox", { number: board.inbox })}</Link>
+            )}
+            {board.unplaced > 0 && (
+              <Link to={base + "/scans#stack-tray"}>
+                {t("stack.tray", { number: board.unplaced })}
+              </Link>
+            )}
+          </div>
+        )}
+        {board.flags.length > 0 && (
+          <details className="stack-holds" open={board.flags.length <= 4}>
+            <summary>{t("stack.holds", { number: board.flags.length })}</summary>
+            <ul>
+              {board.flags.map((f) => (
+                <li key={f.id}>
+                  <strong>{f.code}</strong>
+                  <span>
+                    {t("stack.reasons." + f.reason)} {f.label}
+                  </span>
+                  {f.reason !== "failed" && (
+                    <Link
+                      to={
+                        f.reason === "printer"
+                          ? "/settings"
+                          : f.reason === "pages"
+                            ? base + "/scans"
+                            : base + "/review/" + String(f.id)
+                      }
+                    >
+                      {t("stack.inspect")}
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {c.failed > 0 && (
+          <button type="button" disabled={busy} onClick={() => void run(true)}>
+            {t("stack.retry", { number: c.failed })}
+          </button>
+        )}
+        <ErrorMessage error={error} />
+        {message && <p role="status">{message}</p>}
+      </div>
+    </section>
+  );
+}

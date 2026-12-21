@@ -164,6 +164,7 @@ export type UnassignedReason =
   | "candidate_number";
 
 export interface CoverSheetRow {
+  candidate_number?: string | null;
   student_id: number;
   code: string;
   display_name: string | null;
@@ -346,6 +347,8 @@ export interface ReviewPoint {
 }
 
 export interface ReviewQuestion {
+  guidance?: string;
+  visual?: boolean;
   id: number;
   label: string;
   prompt_text: string;
@@ -422,6 +425,7 @@ export interface Results {
     student_name: string | null;
     status: ScriptStatus;
     confirmed: boolean;
+    automatic?: boolean;
     marks: (number | null)[];
     total: number | null;
     percentage: number | null;
