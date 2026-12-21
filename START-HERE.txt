@@ -1,6 +1,34 @@
 MARGIN   /   LUNA MARKING PILOT
 Windows quick start   |   Six practice scripts   |   20 marks each
 
+WATCH THE SIX-PAPER REPLAY FIRST   |   No key or installation
+    Extract the entire ZIP. Open Watch-the-pen.html in Chrome or Edge.
+    Choose Paper D and Jump to diagram for an example of a wrong receiver.
+    Use Pause, Replay or a marking point to inspect its location and guide.
+    Marked-papers contains the six example PDFs. Never upload them as blanks.
+    This replay uses synthetic scripts, fixed rubric outcomes and manually
+    labelled test targets. Margin computed the paths. No live AI runs here.
+
+KEEP YOUR SIX ALREADY CONFIRMED PRACTICE RESULTS   |   Optional paid pass
+    Stop the old dashboard with Ctrl+C. Keep that installation intact.
+    Extract the new ZIP to a different folder. Install uv as described below.
+    Before starting the new dashboard, double-click Locate-Existing.cmd.
+    Paste the OLD Margin-Luna folder path containing Practice-stack.pdf and
+    practice-data. The launcher copies the practice database, scans and PDF.
+    The original stays in place. Only use your own trusted practice folder.
+    This is for the six confirmed, unreleased papers from the earlier pilot.
+
+    Old grades have no saved detail coordinates. Type LOCATE only if you
+    approve the additional API cost. Enter the project key privately at the
+    hidden prompt. Margin checks eligible questions again without changing
+    confirmed grades. Each completed question is saved. If interrupted, run
+    Locate-Existing.cmd again in this same new folder to resume.
+    Sign in with the existing teacher password. On Scans, open Paper stack.
+    If needed, choose Automatic · Virtual F100C1 and approve. Wait for the
+    simulated count, then use Watch a script. Do not upload the stack again.
+    Later use Start-Margin.cmd to reopen this copy. Replays use saved paths.
+
+START A NEW LIVE PRACTICE RUN   |   Starts a separate gradebook
 1   Start from a new folder
     Extract the entire ZIP to a short writable path such as C:\MarginTest.
     Open the Margin-Luna folder. Leave your current Margin project untouched.
@@ -34,8 +62,8 @@ Windows quick start   |   Six practice scripts   |   20 marks each
 
 4   Choose the policy BEFORE uploading
     Open Scans > Paper stack > Set up marking and return.
-    Select Automatic · Marked PDF and click Approve automatic marking.
-    For the simulated pen, choose Automatic · Virtual F100C1 instead.
+    Choose Automatic · Virtual F100C1 and click Approve automatic marking.
+    Under Virtual F100C1 use Watch a script after confirmation.
     Teacher confirmation remains available for a supervised comparison.
 
 5   Upload Practice-stack.pdf ONCE on Scans

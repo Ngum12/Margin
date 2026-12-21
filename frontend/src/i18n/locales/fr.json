@@ -1324,6 +1324,7 @@
     "scanner": "Réception activée",
     "upload": "Dépôt PDF",
     "pen": {
+      "positions": "Sur cette page, {{details}} signes près du détail et {{margins}} en marge. # indique le critère. Une croix en marge signale un point perdu sans désigner une erreur précise.",
       "title": "F100C1 virtuel",
       "opt": "Simulation uniquement. Margin prépare les tracés de toutes les copies validées, y compris les précédentes. Les originaux restent intacts.",
       "wait": "En attente de copies validées",

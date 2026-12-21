@@ -1021,7 +1021,9 @@ def script_review(db: Session, actor: User, script_id: int) -> ScriptReviewOut:
                 totals.decided += d.final_category is not None
             points.append(
                 ReviewPointOut(
-                    verification=VerificationOut.model_validate(d.verification)
+                    verification=VerificationOut.model_validate(
+                        {key: d.verification[key] for key in ("status", "checks")}
+                    )
                     if d and d.verification
                     else None,
                     teacher_only=bool((point.rules or {}).get("teacher_only", False)),

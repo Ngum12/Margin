@@ -156,6 +156,7 @@ class RedPenMarkOut(ApiModel):
     point_id: int | None
     pending: bool
     evidence_aligned: bool = False
+    placement: str = ""
 
 
 class RedPenCommentOut(ApiModel):

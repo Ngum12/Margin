@@ -1324,6 +1324,7 @@
     "scanner": "Scan inbox enabled",
     "upload": "PDF upload",
     "pen": {
+      "positions": "On this page, {{details}} marks beside evidence and {{margins}} in the margin. # shows the marking point. A margin cross means no credit without pinpointing an error.",
       "title": "Virtual F100C1",
       "opt": "Simulation only. Margin plans strokes for all confirmed scripts, including earlier confirmations. Original scans stay unchanged.",
       "wait": "Waiting for confirmed scripts",

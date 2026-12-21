@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.ai.validation import evidence_is_quoted
@@ -537,6 +537,7 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
             sid: (stamp, problem)
             for sid, stamp, problem in db.execute(
                 select(PenRun.script_id, PenRun.confirmed_at, PenRun.reason)
+                .where(or_(PenRun.reason != "", PenRun.plan["positioning"].as_integer() == 2))
                 .join(Script)
                 .where(Script.exam_id == exam.id)
             )

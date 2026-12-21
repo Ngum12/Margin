@@ -2,7 +2,62 @@
 
 21 December 2026 · Local build based on `feature/luna-marking` at `d088b2f`
 
-## What the teacher sees
+## Intelligent pen test on Chemistry papers C–H
+
+This is a **controlled positioning test**. The six image sets came from the synthetic
+practice papers. The worker received fixed point scores consistent with the earlier test and
+the confirmed question totals. A question subtotal alone cannot identify which rubric points
+a teacher selected. The per-point inputs are test cases. A person supplied the target
+coordinates for this test, and the application computed the final stroke positions. No
+new live Luna call, hardware movement or measurement of AI accuracy is claimed.
+
+| Paper | Confirmed total reproduced | Ticks | Crosses | Beside a detail | Margin | Diagram details out of four |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| C | 12/20 | 12 | 8 | 15 | 5 | 3 |
+| D | 13/20 | 13 | 7 | 16 | 4 | 3 |
+| E | 20/20 | 20 | 0 | 18 | 2 | 2 |
+| F | 1/20 | 1 | 19 | 11 | 9 | 2 |
+| G | 11/20 | 11 | 9 | 9 | 11 | 2 |
+| H | 16/20 | 16 | 4 | 13 | 7 | 1 |
+| All | 73/120 | 73 | 47 | 82 | 38 | 13/24 |
+
+All 48 question subtotals matched the confirmed CSV. Each criterion had one sign. Six
+three-page PDFs rendered with red marks. All 18 scan hashes matched the plans. The 120
+signs, 48 subtotals and six totals passed a second clearance check against the software's
+ink mask and earlier paths. Faint ink and printed features can fool this mask. In the
+registered box coordinate system, the 82 local sign centres were 3.8 to 9.5 mm from
+their test targets, averaging 6.0 mm. This measures spacing, **not model localisation error**.
+
+A deliberately removed coordinate was restored in an isolated copy via mocked blind
+checks. The recorded proposal, final score, evidence and decision time were preserved.
+The worker replaced a stale virtual plan. Unit tests cover blank and blocked targets,
+an edited mark, unreadable evidence, a stale crop, disagreement and malformed coordinates.
+The old practice folder import copied 120 synthetic decisions and refused to overwrite
+an occupied destination. The launcher was exercised on Linux. Windows and a billed
+location pass still need verification on the target computer.
+
+For a live trial, compare each drawn mark against the exact word, symbol or diagram
+feature independently identified by a teacher. Report misattributed crosses separately
+from margin marks. An incorrect local cross can teach the wrong lesson even when
+the total is correct. Keep original-paper hardware disabled.
+
+### Reproduce the offline replay
+
+From the repository root in PowerShell with uv installed, use an empty output directory.
+Only use the synthetic test export. The viewer embeds the full test scans.
+
+```powershell
+$env:MARGIN_PEN_EXAMPLES = Join-Path $env:TEMP "margin-pen-fixtures"
+Push-Location backend
+uv run --frozen python -m pytest tests/test_position.py -q
+Pop-Location
+python scripts/pen_replay.py $env:MARGIN_PEN_EXAMPLES "$env:TEMP/MarginReplay"
+Remove-Item Env:MARGIN_PEN_EXAMPLES
+```
+
+## Prior dashboard checks
+
+### What the teacher sees
 
 These screenshots show the real dashboard with **simulated model responses**. The scores were deliberately chosen to exercise the exception workflow. They are unsuitable for assessing the student or measuring model accuracy.
 
@@ -27,7 +82,7 @@ The launcher loads the supplied 20-mark guide and the 48 synthetic answer images
 
 The 119 verified points and single exception demonstrate the injected test conditions. They say nothing about how often Luna will agree with a teacher.
 
-## Engineering checks
+## Engineering checks for the earlier dashboard build
 
 - The original 670 backend tests passed in five groups. All 13 additional tests passed, including a real HTTP upload into the test application. Tests were run in stages with focused reruns after fixes.
 - All 172 frontend tests and 13 Chromium browser tests passed. The frontend build, offline demo build, lint, formatting and type checks passed. Backend checks included Ruff, mypy, migration tests and third-party notice verification.

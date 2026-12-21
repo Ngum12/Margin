@@ -13,6 +13,26 @@ It runs on the school computer in English and French.
 
 ![Virtual F100C1 replay showing five ticks, a cross for the wrong neutron count and the total on a fictional Chemistry paper](docs/images/virtual.png)
 
+## See the pen follow a marking point
+
+![Controlled replay of paper D showing two ticks, an error beside the receiver and a margin cross](docs/images/pen-diagram.png)
+
+In the practice ZIP, open **Watch-the-pen.html** for an offline replay. Choose paper D,
+then **Jump to diagram**. Watch the mark for the delivery tube and the separate cross by
+the upright receiver. Select any of the 20 points to see its approved criterion. The six
+PDFs and replay use controlled test inputs. [Read the results and limits](TEST-REPORT.md).
+
+On newly marked named papers, Luna reports the location of supporting handwriting,
+calculations and drawing features in each answer crop. Margin checks agreement between
+reads, verifies the crop against the scan and looks for space beside the detail. Each
+one-mark criterion gets its own decision. When no safe target exists, the mark belongs
+in the margin or the virtual plan is held. A missing answer has no invented location.
+
+**For the previous six-paper pilot**, close the old server and run
+`Locate-Existing.cmd` in a fresh extraction before opening the new dashboard. This
+copies the old practice data, then requests explicit consent for a paid location pass.
+It preserves the teacher's grades. [Follow the Windows guide](START-HERE.txt).
+
 ## Luna in the teacher dashboard
 
 For the prebuilt ZIP, read [START-HERE.txt](START-HERE.txt). Extract to a new folder,

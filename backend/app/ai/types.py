@@ -102,6 +102,7 @@ class PointProposal:
     # Numbers (from 1) of the answer lines holding the evidence; used to place the red pen.
     evidence_lines: tuple[int, ...] = ()
     verification: dict[str, Any] | None = None
+    target: tuple[int, int, int] | None = None  # answer image, x, y in thousandths
 
 
 @dataclass(frozen=True)

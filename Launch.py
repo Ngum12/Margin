@@ -4,8 +4,10 @@ import getpass
 import os
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import webbrowser
 from contextlib import closing
@@ -16,6 +18,44 @@ BACKEND = ROOT / "backend"
 PORT = 8016
 HOST = "127.0.0.1"
 URL = f"http://{HOST}:{PORT}"
+
+
+def copy_practice(source: Path, root: Path) -> None:
+    """Import only a closed practice database, scan storage and matching practice PDF."""
+    source = source.resolve(strict=True)
+    data = source / "practice-data"
+    pdf = source / "Practice-stack.pdf"
+    db = data / "margin.db"
+    files = data / "uploads"
+    if (root / "practice-data").exists() or (root / pdf.name).exists():
+        raise SystemExit("Use a fresh extraction. Nothing was overwritten.")
+    if not (db.is_file() and pdf.is_file() and files.is_dir()) or root.is_relative_to(data):
+        raise SystemExit("Select the old Margin-Luna folder containing Practice-stack.pdf.")
+    for path in (data, pdf, db, files, *files.rglob("*")):
+        if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+            raise SystemExit("Linked practice files are unsupported.")
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        staging = Path(tmp)
+        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as conn:
+            conn.execute("PRAGMA trusted_schema=OFF")
+            if (
+                conn.execute("select name from school").fetchall() != [("Margin practice",)]
+                or conn.execute("select count(*) from script").fetchone() != (6,)
+                or conn.execute("select count(*) from script where status='confirmed'").fetchone()
+                != (6,)
+            ):
+                raise SystemExit(
+                    "Expected six confirmed practice scripts. Original files unchanged."
+                )
+            with closing(sqlite3.connect(staging / "margin.db")) as dest:
+                conn.backup(dest)
+                if dest.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                    raise SystemExit("Practice database check failed.")
+        shutil.copytree(files, staging / "uploads")
+        shutil.copyfile(pdf, staging / pdf.name)
+        (staging / pdf.name).rename(root / pdf.name)
+        staging.rename(root / "practice-data")
+    print("Practice copy ready. Sign in with the same practice password.")
 
 
 def main() -> None:
@@ -30,6 +70,12 @@ def main() -> None:
             s.bind((HOST, PORT))
         except OSError:
             raise SystemExit("Port 8016 is busy. Close the other practice window first.") from None
+    locate = sys.argv[1:] == ["--locate"]
+    if locate and not (ROOT / "practice-data/margin.db").is_file():
+        folder = input("Paste the OLD Margin-Luna folder path and press Enter: ").strip().strip('"')
+        if not folder:
+            raise SystemExit("Cancelled.")
+        copy_practice(Path(folder), ROOT)
     for name in list(os.environ):
         if name.upper().startswith(("MARGIN_", "OPENAI_")) or name.upper() in {
             "VIRTUAL_ENV",
@@ -67,10 +113,17 @@ def main() -> None:
     subprocess.run([python, "-m", "practice"], env=env, cwd=BACKEND, check=True)  # noqa: S603
     print("Live mode sends answer crops and the rubric to OpenAI. API charges apply.")
     print("Existing pending practice jobs resume at startup. Press Ctrl+C to cancel.")
+    if locate:
+        print("Optional location recheck of confirmed practice scripts. Grades stay fixed.")
+        print("Up to 144 paid model calls before retries. Completed questions are skipped.")
+        if input("Type LOCATE to continue: ").strip() != "LOCATE":
+            raise SystemExit("Cancelled before any model calls.")
     key = getpass.getpass("OpenAI project key (hidden, for this launch only): ").strip()
     if not key or not key.isascii() or not key.isprintable() or " " in key:
         raise SystemExit("No usable project key entered.")
     env["MARGIN_OPENAI_API_KEY"] = key
+    if locate:
+        subprocess.run([python, "-m", "locate"], env=env, cwd=BACKEND, check=True)  # noqa: S603
     children = []
     try:
         server = subprocess.Popen(  # noqa: S603

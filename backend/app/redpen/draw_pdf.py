@@ -57,8 +57,19 @@ def draw_layout(canvas: Canvas, layout: PageLayout, box: tuple[float, float, flo
         if mark.pending:
             continue  # only teacher decisions are printed
         x, y, size = at(mark)
-        if mark.kind == TICK:
+        if mark.kind == TICK and mark.placement:
+            _stroke(canvas, size)
+            path = canvas.beginPath()
+            path.moveTo(x, y)
+            path.lineTo(x + 1.4 * width / 210, y - 1.55 * height / 297)
+            path.lineTo(x + 4.6 * width / 210, y + 2.2 * height / 297)
+            canvas.drawPath(path, stroke=1, fill=0)
+        elif mark.kind == TICK:
             draw_tick(canvas, x, y, size)
+        elif mark.kind == CROSS and mark.placement:
+            _stroke(canvas, size)
+            for dy in (-1.8 * height / 297, 1.8 * height / 297):
+                canvas.line(x, y + dy, x + 3.6 * width / 210, y - dy)
         elif mark.kind == CROSS:
             draw_cross(canvas, x, y, size)
         elif mark.kind == PARTIAL:

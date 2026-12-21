@@ -76,4 +76,19 @@ def _point(group: tuple[PointProposal, ...], zero: bool) -> PointProposal:
             evidence=" / ".join(dict.fromkeys(p.evidence for p in group)),
             verification=trace,
         )
+    # Require every reading to agree on a small ink neighbourhood. A score can
+    # still be sound while its location is unclear, e.g. credit for a whole proof.
+    coords = [p.target for p in group if p.target is not None]
+    if (
+        len(coords) == len(group)
+        and all(p.error_category == chosen.error_category for p in group)
+        and chosen.error_category != ErrorCategory.OMITTED
+    ):
+        regions, xs, ys = zip(*coords, strict=True)
+        if len(set(regions)) == 1 and max(xs) - min(xs) <= 25 and max(ys) - min(ys) <= 40:
+            trace["anchor"] = {
+                "region": regions[0],
+                "x": round(sum(xs) / len(xs)),
+                "y": round(sum(ys) / len(ys)),
+            }
     return replace(chosen, confidence=min(p.confidence for p in group), verification=trace)

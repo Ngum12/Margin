@@ -4,7 +4,7 @@ import hashlib
 import logging
 from pathlib import Path
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
@@ -14,7 +14,7 @@ from app.errors import ConflictError
 from app.redpen.layout import Mark
 from app.redpen.plotter import Item, PenHoldError, Surface, check, score, sign
 from app.schemas.review import ReviewQuestionOut, ScriptReviewOut
-from app.services import audit
+from app.services import audit, pen_position
 from app.services.access import get_visible_script, visible_exams
 from app.services.answer_sheets import readiness
 from app.services.red_pen import script_red_pen, upright_image
@@ -42,6 +42,40 @@ def symbols(
         check(raw.kind == ("tick" if n == full else "cross" if n == 0 else "partial"))
         check(raw.kind != "partial" or raw.text == f"{n}/{full}")
         earned += n
+        if raw.placement in ("detail", "margin") and full == 1 and p.verification:
+            # Exactly the same centre as the marked PDF. Never move a cross to the
+            # next available answer line. An unsafe cross is omitted.
+            kind = raw.kind
+            local = raw.placement == "detail"
+            allowed = not local or (
+                raw.evidence_aligned
+                and p.verification.status == "verified"
+                and p.proposed_marks == n
+                and p.final_category == p.error_category
+                and (p.confidence or 0) >= 0.95
+                and bool(p.evidence.strip())
+                and (
+                    kind == "tick"
+                    or p.final_category in ("conceptual_error", "language_expression")
+                )
+            )
+            centre = raw.x * 210 + pen_position.HALF[kind], raw.y * 297
+            placed = surface.place(kind, q.label, "", [centre]) if allowed else None
+            if not placed:
+                if kind == "cross":
+                    omitted += 1
+                    continue
+                raise PenHoldError("penSpace")
+            result.append(
+                {
+                    **placed,
+                    "point": p.id,
+                    "decision": p.decision_id,
+                    "placement": raw.placement,
+                    "criterion": p.position + 1,
+                }
+            )
+            continue
         for _ in range(n):
             tick = sign(surface, q.label, "tick", raw.x * 210 + 2.4, raw.y * 297, x, y, end)
             if tick is None:
@@ -181,6 +215,7 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
     )
     return {
         "schema": "margin.virtual.v1",
+        "positioning": 2,
         "units": "mm",
         "origin": "top-left",
         "paper": [210, 297],
@@ -219,7 +254,11 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> bool:
                 select(Script)
                 .outerjoin(
                     PenRun,
-                    and_(PenRun.script_id == Script.id, PenRun.confirmed_at == Script.confirmed_at),
+                    and_(
+                        PenRun.script_id == Script.id,
+                        PenRun.confirmed_at == Script.confirmed_at,
+                        or_(PenRun.reason != "", PenRun.plan["positioning"].as_integer() == 2),
+                    ),
                 )
                 .where(
                     Script.exam_id == exam.id,
@@ -254,7 +293,7 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> bool:
         if not user or exam.stack_policy != policy:
             return False
         old = db.get(PenRun, sid)
-        if old and old.confirmed_at == stamp:
+        if old and old.confirmed_at == stamp and (old.reason or old.plan.get("positioning") == 2):
             return False
         if plan:
             try:
@@ -284,6 +323,7 @@ def read(db: Session, user: User, sid: int, root: Path) -> Item:
     if (
         run
         and not run.reason
+        and run.plan.get("positioning") == 2
         and actor
         and s.status == ScriptStatus.CONFIRMED
         and run.confirmed_at == s.confirmed_at

@@ -519,6 +519,7 @@ export interface AiProgress {
 // --- red pen (owner, 2026-10-15) ------------------------------------------------------------
 
 export interface RedPenMark {
+  placement?: string;
   kind: "tick" | "cross" | "partial" | "score" | "comment" | "total";
   x: number;
   y: number;

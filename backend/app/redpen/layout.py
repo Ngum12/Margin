@@ -60,6 +60,7 @@ class Mark:
     point_id: int | None = None
     pending: bool = False
     evidence_aligned: bool = False
+    placement: str = ""
 
 
 @dataclass
