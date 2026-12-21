@@ -831,3 +831,31 @@ it("warns that a proposed question zero needs an individual decision", async () 
   renderApp("/exams/7/review/5");
   expect(await screen.findByText(en.review.checkZero)).toBeInTheDocument();
 });
+
+it("shows a score split with both readings and no proposed mark to accept", async () => {
+  const source = review();
+  const q = at(source.questions, 0);
+  q.answer_page_ids = [32];
+  q.points = [
+    point({
+      verification: {
+        status: "split",
+        checks: [
+          { marks: 0, category: "conceptual_error", confidence: 0.99 },
+          { marks: 1, category: "correct", confidence: 0.95 },
+        ],
+      },
+      proposed_marks: null,
+      confidence: 0,
+      error_category: "transcription_uncertain",
+      evidence: "Two interpretations of the receiver.",
+    }),
+  ];
+  setup(source);
+  renderApp("/exams/7/review/5?question=11&point=21");
+  expect(await screen.findByText("Scores disagree")).toBeVisible();
+  expect(screen.getByText(/Read 1 · 0\/1/)).toBeVisible();
+  expect(screen.getByText(/Read 2 · 1\/1/)).toBeVisible();
+  expect(screen.getByText("Two interpretations of the receiver.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: en.review.accept })).toBeNull();
+});

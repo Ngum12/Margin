@@ -510,6 +510,7 @@
     "cloudCheck": "Check reader and OpenAI · {{model}}",
     "cloudReady": "OpenAI · {{model}} accessible",
     "retirement": "OpenAI has scheduled {{model}} to shut down on {{date}}. Ask the administrator to test a replacement before then.",
+    "cloudDirect": "On named papers, {{model}} reads only QR-checked answer boxes with the question, guide and any reference figure. No full-page transcript is created. Photocopy masters still need the local reader.",
     "cloudHelp": "OpenAI · {{model}} marks cropped answer boxes using the question, reference figures and approved guide. Identity checks and page transcription run locally. Unverified crops need review.",
     "title": "AI marking",
     "help": "The local model reads answers and proposes marks with evidence. Check held scripts in Paper stack.",
@@ -1300,6 +1301,22 @@
     "printOffline": "Print status unavailable. Check the printer before requesting another copy.",
     "masterPage": "The printed QR determines the exam and page. Check the written candidate number and name against the register.",
     "verifyMaster": "Assign scan {{page}} from batch #{{batch}} to {{student}} for {{exam}} and re-mark if needed?"
+  },
+  "verify": {
+    "parallel": "Up to {{limit}} questions at once",
+    "stats": "{{verified}} points verified · {{extra}} points checked three times",
+    "check": "Points to review · {{number}}",
+    "point": "Point {{number}}",
+    "split": "Scores disagree",
+    "unreadable": "Unreadable",
+    "confidence": "Low confidence",
+    "reason": "Reasons differ",
+    "zero": "Check zero",
+    "verified": "Verified",
+    "read": "Read {{number}}",
+    "decide": "Check the original and select a mark. This point stays open until you decide.",
+    "explain": "Two readings per question. Zeros, omissions and some borderline answers get a third check. Processing continues while you review.",
+    "policy": "For newly issued, named papers, Margin can confirm points supported by matching marks and at least {{threshold}}% confidence on every check. Whole zeros and omissions require a third check. Unreadable work and conflicting marks wait for you. No return until all points are resolved."
   },
   "stack": {
     "changed": "The marking model changed. Automatic confirmation is paused. Check the new model and approve the return method again for future scripts.",

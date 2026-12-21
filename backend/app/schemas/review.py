@@ -124,7 +124,19 @@ class ReviewPageOut(ApiModel):
     edited_after_marking: bool
 
 
+class VerificationCheck(ApiModel):
+    marks: int | None
+    category: ErrorCategory
+    confidence: float
+
+
+class VerificationOut(ApiModel):
+    status: str
+    checks: list[VerificationCheck]
+
+
 class ReviewPointOut(ApiModel):
+    verification: VerificationOut | None = None
     teacher_only: bool = False
     id: int
     position: int
@@ -148,6 +160,7 @@ class ReviewPointOut(ApiModel):
 
 
 class ReviewQuestionOut(ApiModel):
+    answer_page_ids: list[int] = Field(default_factory=list)
     guidance: str = ""
     visual: bool = False
     id: int

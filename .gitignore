@@ -37,3 +37,7 @@ frontend/playwright-report/
 # Local hand-off packages and offline demos
 *.bundle
 /frontend/offline/
+
+# Isolated practice run and its installation-bound QR codes
+/practice-data/
+/Practice-stack.pdf

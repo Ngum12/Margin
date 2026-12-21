@@ -11,6 +11,7 @@ Errors:
 import logging
 import time
 from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from typing import Any
 
 from sqlalchemy import select
@@ -21,6 +22,7 @@ from app.ai.factory import build_marker, build_reader
 from app.ai.openai_client import OpenAIClient
 from app.ai.types import (
     ExamSpec,
+    MarkingProposal,
     ModelCallTimeoutError,
     ModelInfo,
     ModelOutputInvalidError,
@@ -120,7 +122,6 @@ def process_upload(
 def transcribe_script(
     factory: sessionmaker[Session], settings: Settings, payload: dict[str, int]
 ) -> None:
-    reader = build_reader(settings)
     with factory() as db:
         script = db.get(Script, payload["script_id"])
         if script is None or script.manual_reason or script.status != ScriptStatus.WAITING:
@@ -132,6 +133,19 @@ def transcribe_script(
         subject = get_registry().get(_curriculum(db, exam), exam.subject_code)
         if subject is None:  # pragma: no cover
             return
+        if vision.direct_named(settings, exam):
+            # The marker independently validates the two printed codes on every crop.
+            # No synthetic text or transcription rows are created.
+            script.ai_started_at = script.ai_started_at or utcnow()
+            if not _answer_pages(db, script):
+                _flag_manual(db, script, "ai.no_answer_pages")
+                db.commit()
+                update_exam_progress(db, script.exam_id)
+                db.commit()
+                return
+            _queue_marker(db, script, settings)
+            return
+        reader = build_reader(settings)
         _register_model(db, reader.model, ModelRole.READER)
         script.ai_started_at = script.ai_started_at or utcnow()
         db.commit()
@@ -189,17 +203,21 @@ def transcribe_script(
             except IntegrityError:  # pragma: no cover - another worker stored it first
                 db.rollback()
 
-        _set_step(db, script, None)
-        script.status = ScriptStatus.TRANSCRIBED
-        jobs.enqueue(
-            db,
-            JobType.MARK_SCRIPT,
-            {"script_id": script.id},
-            mark_key(script.id),
-            max_attempts=settings.job_max_attempts,
-            requeue=True,
-        )
-        db.commit()
+        _queue_marker(db, script, settings)
+
+
+def _queue_marker(db: Session, script: Script, settings: Settings) -> None:
+    _set_step(db, script, None)
+    script.status = ScriptStatus.TRANSCRIBED
+    jobs.enqueue(
+        db,
+        JobType.MARK_SCRIPT,
+        {"script_id": script.id},
+        mark_key(script.id),
+        max_attempts=settings.job_max_attempts,
+        requeue=True,
+    )
+    db.commit()
 
 
 def _read_page(
@@ -397,6 +415,124 @@ def transcribe_page(
         db.commit()
 
 
+def _cloud_call(
+    settings: Settings, spec: ExamSpec, images: list[bytes], figure: bool
+) -> tuple[MarkingProposal, float]:
+    start = time.monotonic()
+    client = OpenAIClient(settings)
+    proposal = vision.assess_regions(settings, spec, client.model, client, images, figure)
+    return proposal, time.monotonic() - start
+
+
+def _parallel_mark(
+    db: Session,
+    settings: Settings,
+    script: Script,
+    exam: Exam,
+    spec: ExamSpec,
+    previous_version: str | None,
+) -> bool:
+    """Bound requests and image memory to one window. Only the worker writes checkpoints."""
+    current_run = script.ai_run
+    done = set(
+        db.scalars(
+            select(MarkDecision.mark_scheme_point_id).where(
+                MarkDecision.script_id == script.id,
+                MarkDecision.ai_run == current_run,
+                MarkDecision.model_name == settings.openai_model,
+                MarkDecision.model_version == previous_version,
+                MarkDecision.prompt_version == vision.CLOUD_VERSION,
+            )
+        )
+    )
+    queue = iter(q for q in spec.questions if not all(p.id in done for p in q.points))
+    original = {q.id: q for q in exam.questions}
+    total = len(spec.questions)
+    complete = sum(all(p.id in done for p in q.points) for q in spec.questions)
+    failed = False
+    outage: ModelUnavailableError | None = None
+    pending: set[Future[tuple[MarkingProposal, float]]] = set()
+    limit = settings.openai_parallel_questions
+    with ThreadPoolExecutor(max_workers=limit, thread_name_prefix="margin-marker") as pool:
+        while True:
+            while not outage and len(pending) < limit:
+                item = next(queue, None)
+                if item is None:
+                    break
+                question = original[item.id]
+                try:
+                    images = vision.regions(db, script, question, settings)
+                except (OSError, ValueError, ModelOutputInvalidError):
+                    images = []
+                if not images:
+                    failed = True
+                    complete += 1
+                    continue
+                pending.add(
+                    pool.submit(
+                        _cloud_call,
+                        settings,
+                        ExamSpec(spec.subject, (item,)),
+                        images,
+                        bool(question.figure_path),
+                    )
+                )
+            if not pending:
+                break
+            _set_step(db, script, "marking", complete + 1, total)
+            finished, pending = wait(pending, return_when=FIRST_COMPLETED)
+            for result in finished:
+                complete += 1
+                try:
+                    proposal, seconds = result.result()
+                except ModelUnavailableError as exc:
+                    # Drain already-sent calls, then let the job queue back off.
+                    outage = exc
+                    continue
+                except (ModelOutputInvalidError, OSError):
+                    failed = True
+                    continue
+                if previous_version and proposal.model.version != previous_version:
+                    outage = ModelUnavailableError("openai_version_changed")
+                    continue
+                previous_version = proposal.model.version
+                db.refresh(script)
+                if (
+                    script.status != ScriptStatus.TRANSCRIBED
+                    or script.ai_run != current_run
+                    or script.manual_reason
+                ):
+                    raise ModelUnavailableError("stale_marking_run")
+                _register_model(db, proposal.model, ModelRole.MARKER)
+                _record_call(db, ModelRole.MARKER, proposal.model.name, seconds)
+                for point in proposal.questions[0].points:
+                    if point.point_id in done:
+                        continue
+                    trusted = point.verification and point.verification["status"] == "verified"
+                    db.add(
+                        MarkDecision(
+                            script_id=script.id,
+                            mark_scheme_point_id=point.point_id,
+                            proposed_half_marks=to_half_marks(point.awarded_marks)
+                            if trusted
+                            else None,
+                            evidence=point.evidence,
+                            confidence=point.confidence,
+                            error_category=point.error_category,
+                            verification=point.verification,
+                            model_name=proposal.model.name,
+                            model_version=proposal.model.version,
+                            prompt_version=proposal.prompt_version,
+                            proposed_at=proposal.created_at,
+                            ai_run=current_run,
+                        )
+                    )
+                db.commit()
+        if outage:
+            raise outage
+    return failed
+
+
 def mark_script(
     factory: sessionmaker[Session], settings: Settings, payload: dict[str, int]
 ) -> None:
@@ -444,87 +580,112 @@ def mark_script(
                 new_value={"ai_run": script.ai_run, "model": model.name},
             )
             previous_version = None
+        if (
+            cloud
+            and previous_version
+            and db.scalar(
+                select(MarkDecision.id).where(
+                    MarkDecision.script_id == script.id,
+                    MarkDecision.ai_run == script.ai_run,
+                    MarkDecision.prompt_version != vision.CLOUD_VERSION,
+                )
+            )
+        ):
+            script.ai_run += 1
+            previous_version = None
+            audit.record(
+                db,
+                actor=None,
+                entity_type="script",
+                entity_id=script.id,
+                action="verification_changed",
+                new_value={"ai_run": script.ai_run},
+            )
         db.commit()
-        texts = _latest_texts(db, _answer_pages(db, script))
+        texts = (
+            []
+            if vision.direct_named(settings, exam)
+            else _latest_texts(db, _answer_pages(db, script))
+        )
         transcription = AiTranscription(texts, model, prompt_version, utcnow())
         use_vision = settings.ai_backend == "ollama"
         spec = exam_spec(exam, _curriculum(db, exam), visual=use_vision)
         questions = {q.id: q for q in exam.questions}
-        timer = _QuestionTimer(db, script, model.name)
-        failures = False
-        try:
-            for number, question in enumerate(spec.questions, start=1):
-                original = questions[question.id]
-                visual = use_vision and vision.needs_image(original)
-                version = vision.VERSION if visual and not cloud else prompt_version
-                expected = {p.id for p in question.points}
-                done = set(
-                    db.scalars(
-                        select(MarkDecision.mark_scheme_point_id).where(
-                            MarkDecision.script_id == script.id,
-                            MarkDecision.mark_scheme_point_id.in_(expected),
-                            MarkDecision.model_name == model.name,
-                            MarkDecision.model_version == (previous_version or model.version),
-                            MarkDecision.prompt_version == version,
-                            MarkDecision.ai_run == script.ai_run,
-                        )
-                    )
-                )
-                if done == expected:
-                    continue
-                timer.next_question(number, len(spec.questions))
-                if visual or isinstance(marker, OpenAIClient):
-                    try:
-                        proposal = vision.assess(
-                            db,
-                            settings,
-                            script,
-                            original,
-                            ExamSpec(spec.subject, (question,)),
-                            model,
-                            cloud,
-                        )
-                        if cloud:
-                            if previous_version and proposal.model.version != previous_version:
-                                raise ModelUnavailableError("openai_version_changed")
-                            previous_version = proposal.model.version
-                            _register_model(db, proposal.model, ModelRole.MARKER)
-                    except (ModelOutputInvalidError, OSError):
-                        # No guesses from the transcription for an unseen drawing.
-                        # Leave the affected question open and finish the other ones.
-                        logger.warning("Visual review required for question %s", question.id)
-                        if cloud:
-                            failures = True
-                        continue
-                else:
-                    marker.on_question = None
-                    proposal = marker.mark(transcription, ExamSpec(spec.subject, (question,)))
-                for result in proposal.questions:
-                    for point in result.points:
-                        if point.point_id in done:
-                            continue
-                        db.add(
-                            MarkDecision(
-                                script_id=script.id,
-                                mark_scheme_point_id=point.point_id,
-                                proposed_half_marks=to_half_marks(point.awarded_marks),
-                                evidence=point.evidence,
-                                confidence=point.confidence,
-                                error_category=point.error_category,
-                                model_name=proposal.model.name,
-                                model_version=proposal.model.version,
-                                prompt_version=proposal.prompt_version,
-                                proposed_at=proposal.created_at,
-                                ai_run=script.ai_run,
-                                evidence_refs=_line_refs(texts, point.evidence_lines),
+        if isinstance(marker, OpenAIClient):
+            try:
+                failures = _parallel_mark(db, settings, script, exam, spec, previous_version)
+            except Exception:
+                db.rollback()
+                raise
+            finally:
+                _set_step(db, script, None)
+        else:
+            timer = _QuestionTimer(db, script, model.name)
+            failures = False
+            try:
+                for number, question in enumerate(spec.questions, start=1):
+                    original = questions[question.id]
+                    visual = use_vision and vision.needs_image(original)
+                    version = vision.VERSION if visual else prompt_version
+                    expected = {p.id for p in question.points}
+                    done = set(
+                        db.scalars(
+                            select(MarkDecision.mark_scheme_point_id).where(
+                                MarkDecision.script_id == script.id,
+                                MarkDecision.mark_scheme_point_id.in_(expected),
+                                MarkDecision.model_name == model.name,
+                                MarkDecision.model_version == (previous_version or model.version),
+                                MarkDecision.prompt_version == version,
+                                MarkDecision.ai_run == script.ai_run,
                             )
                         )
-                failures = failures or bool(proposal.failed_question_ids)
-                db.commit()  # checkpoint every completed question, not the whole script
-        finally:
-            if not isinstance(marker, OpenAIClient):
+                    )
+                    if done == expected:
+                        continue
+                    timer.next_question(number, len(spec.questions))
+                    if visual:
+                        try:
+                            proposal = vision.assess(
+                                db,
+                                settings,
+                                script,
+                                original,
+                                ExamSpec(spec.subject, (question,)),
+                                model,
+                            )
+                        except (ModelOutputInvalidError, OSError):
+                            # No guesses from the transcription for an unseen drawing.
+                            # Leave the affected question open and finish the other ones.
+                            logger.warning("Visual review required for question %s", question.id)
+                            continue
+                    else:
+                        marker.on_question = None
+                        proposal = marker.mark(transcription, ExamSpec(spec.subject, (question,)))
+                    for result in proposal.questions:
+                        for point in result.points:
+                            if point.point_id in done:
+                                continue
+                            db.add(
+                                MarkDecision(
+                                    script_id=script.id,
+                                    mark_scheme_point_id=point.point_id,
+                                    proposed_half_marks=to_half_marks(point.awarded_marks),
+                                    evidence=point.evidence,
+                                    confidence=point.confidence,
+                                    error_category=point.error_category,
+                                    model_name=proposal.model.name,
+                                    model_version=proposal.model.version,
+                                    prompt_version=proposal.prompt_version,
+                                    proposed_at=proposal.created_at,
+                                    ai_run=script.ai_run,
+                                    evidence_refs=_line_refs(texts, point.evidence_lines),
+                                )
+                            )
+                    failures = failures or bool(proposal.failed_question_ids)
+                    db.commit()  # checkpoint every completed question, not the whole script
+            finally:
                 marker.on_question = None
-            timer.finish()
+                timer.finish()
         if failures:
             _flag_manual(db, script, "ai.marker_invalid_output")
         else:

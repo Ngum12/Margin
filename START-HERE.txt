@@ -1,0 +1,71 @@
+MARGIN   /   LUNA MARKING PILOT
+Windows quick start   |   Six practice scripts   |   20 marks each
+
+1   Start from a new folder
+    Extract the entire ZIP to a short writable path such as C:\MarginTest.
+    Open the Margin-Luna folder. Leave your current Margin project untouched.
+    Do not copy an old .env, database, or virtual environment into this folder.
+    You need Python on PATH and uv. If uv is missing, open PowerShell and run
+
+        python -m pip install uv
+
+    Open a new terminal afterwards. The launcher uses uv to obtain managed
+    Python 3.12 and install the locked packages. The first launch needs internet.
+    Node, Git, a printer and Ollama are unnecessary for this named-paper exercise.
+
+2   Double-click Start-Margin.cmd
+    Pick a new practice password at the console. Type it twice. This is the
+    password for the local dashboard account named teacher. The account has
+    administrator rights only in this separate practice database.
+    Margin prepares Practice-stack.pdf locally. Its codes belong to this run.
+    Keep that file together with practice-data. Do not reissue the sheets.
+
+    At the separate hidden API prompt enter your OpenAI project key. The key
+    is passed to the local web and worker processes. It is never required in
+    the browser. Use a private computer. Keep the console open while working.
+    Ctrl+C stops both processes. Use the same launcher and password to resume.
+
+3   Open the practice exam
+    Go to http://127.0.0.1:8016 if the browser does not open automatically.
+    Sign in as teacher. Open Chemistry | Six practice papers. The six practice
+    students (C to H), approved guide and named question papers are ready.
+    Confirm the worker is online and the dashboard can see GPT-6 Luna.
+    The access check alone cannot verify response permissions or billing.
+
+4   Choose the policy BEFORE uploading
+    Open Scans > Paper stack > Set up marking and return.
+    Select Automatic · Marked PDF and click Approve automatic marking.
+    For the simulated pen, choose Automatic · Virtual F100C1 instead.
+    Teacher confirmation remains available for a supervised comparison.
+
+5   Upload Practice-stack.pdf ONCE on Scans
+    Select the 18-page file beside the launcher. Each paper has three pages.
+    Margin groups them by QR, checks readiness and queues complete scripts.
+    Follow Paper stack on Scans or Marking. Click a point under Points to review.
+    Compare the answer with the guide and checks. Choose the mark, adjust the
+    category if needed and confirm once the outstanding decisions are complete.
+    Open Results to download a confirmed marked PDF. Student release is separate.
+    A virtual return may pause for unsafe placement. No device receives ink commands.
+
+COST AND PRIVACY
+    The first upload starts paid requests when marking is enabled. Existing queued
+    jobs may resume at startup. For 48 eligible questions expect 96 initial calls
+    plus up to 48 additional checks, before retries. A failure or manual rerun can
+    cost more. Parallel requests can reach the project's limits sooner.
+    Only approved answer crops, relevant questions, rubric and reference figures
+    should be sent. Writing inside boxes can still contain personal information.
+    Use only practice data here. Never share your key or the practice-data folder.
+
+TROUBLESHOOTING
+    If port 8016 is busy, close the previous practice session. If the console
+    closes, use PowerShell in the extracted folder and run python -I .\Launch.py
+    For access failures check the project's model access, Responses permission,
+    quota and billing. Fix access before using Retry failed jobs. Do not re-upload.
+    If limited, change MARGIN_OPENAI_PARALLEL_QUESTIONS="4" to "1" in Launch.py
+    and restart. Never paste the API key into code.
+    For a clean test, extract another copy to a new folder after closing this run.
+    The named-sheet shortcut applies only to an issued, individually coded paper.
+    Photocopied masters, candidate handwriting and local AI tools need the school
+    reader. Follow docs/LUNA.md for the normal installation and model switching.
+
+Read TEST-REPORT.md for the exact checks and limitations.

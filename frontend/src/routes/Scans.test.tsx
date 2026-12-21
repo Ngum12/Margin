@@ -454,3 +454,52 @@ it("keeps automatic return opt-in and directs the teacher to the failed script",
     mode: "pdf",
   });
 });
+
+it("links a cloud verification hold directly to the disputed point", async () => {
+  const api = setup();
+  api.on("GET /api/exams/7/stack", [
+    200,
+    {
+      mode: "pdf",
+      cloud_model: "gpt-6-luna",
+      parallel_questions: 4,
+      verification: { verified: 19, rechecked: 4, pending: 1 },
+      attention: [
+        {
+          id: 41,
+          code: "EDGE01",
+          question: 14,
+          label: "3(a)",
+          position: 2,
+          point: 62,
+          reason: "split",
+        },
+      ],
+      flags: [],
+      counts: {
+        received: 1,
+        processing: 0,
+        review: 1,
+        ready: 0,
+        automatic: 0,
+        printed: 0,
+        printing: 0,
+        failed: 0,
+      },
+      local: true,
+      watching: false,
+      printer: false,
+      unplaced: 0,
+      inbox: 0,
+      threshold: 0.95,
+    },
+  ]);
+  renderApp("/exams/7/scans");
+  const panel = within(await screen.findByRole("region", { name: en.stack.title }));
+  expect(panel.getByText("GPT-6 Luna")).toBeVisible();
+  expect(panel.getByText("Up to 4 questions at once")).toBeVisible();
+  expect(panel.getByRole("link", { name: /EDGE01.*Scores disagree/ })).toHaveAttribute(
+    "href",
+    "/exams/7/review/41?question=14&point=62",
+  );
+});

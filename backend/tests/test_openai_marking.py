@@ -203,7 +203,10 @@ def test_cloud_issued_paper_checkpoint_and_replacement(
         wire = connection.getresponse.return_value
         connection.getresponse.side_effect = response
         fake.default_reply = lambda body: json.dumps({"text": "local transcription"})
-        cloud = configured(settings).model_copy(update={"model_base_url": fake.url})
+        # Serialize this fault-injection test so call three is the first read of question two.
+        cloud = configured(settings).model_copy(
+            update={"model_base_url": fake.url, "openai_parallel_questions": 1}
+        )
         app.state.settings = cloud
         status = alice.get("/api/system/status")
         assert status.json()["marker_model"] == "gpt-6-luna"

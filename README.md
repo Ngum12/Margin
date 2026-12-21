@@ -13,6 +13,21 @@ It runs on the school computer in English and French.
 
 ![Virtual F100C1 replay showing five ticks, a cross for the wrong neutron count and the total on a fictional Chemistry paper](docs/images/virtual.png)
 
+## Luna in the teacher dashboard
+
+For the prebuilt ZIP, read [START-HERE.txt](START-HERE.txt). Extract to a new folder,
+run `Start-Margin.cmd` and sign in as `teacher` with the password you choose. It starts the
+real dashboard and worker on a separate practice database at http://127.0.0.1:8016. The
+launcher generates an 18-page named stack from the six synthetic Chemistry papers and the
+approved 20-point guide. No live marks or credentials are bundled. From a source checkout,
+build the frontend first with `npm ci` and `npm run build` inside `frontend/`.
+
+In **Scans → Paper stack**, approve automatic marking for the exam before upload. Up to four
+questions from one script can run concurrently. Two reads check the original pixels. Selected
+answers get a third check. Open **Points to review** for disagreements and unreadable answers.
+The teacher can change carried marks. Missing scans, unsafe crops, dependent scores or provider
+failures may require more review. Results stay private until release.
+
 ## GPT-6 Luna marking
 
 [Set up Luna or switch models](docs/LUNA.md) for issued Margin papers. On a configured
@@ -24,7 +39,7 @@ python scripts/run.py --marker gpt-6-luna --rebuild
 ```
 
 This enables external processing for all eligible jobs, including pending work. Use approved
-practice materials first. The school reader handles identity and transcription. Luna sees
+practice materials first. By default the school reader handles identity and transcription. Luna sees
 the answer crops, question, rubric and optional figure. The dashboard reports model access
 and any shutdown date the provider supplies. Stop the launcher and run
 `python scripts/run.py --marker ollama` for local marking. A model change pauses previous
@@ -57,14 +72,14 @@ when presenting on a shared screen to avoid exposing a signed-in teacher session
 1. **Prepare the exam.** Import a class, create or upload questions, and check the marking points. A teacher can request a local draft and edit it before approval.
 2. **Issue papers.** Use individually issued sheets for automatic confirmation. For a photocopied master, distribute the permanent candidate numbers. Give every printed side its own page identity.
 3. **Collect answers.** Upload a PDF, photograph pages or configure a school scan folder. Margin checks the page codes and register. A checked number on a shared sheet can match an eligible student even if their name is missing or reversed. Conflicting identities stay in the tray.
-4. **Mark and review.** Teacher review is the default. An approved live exam can opt into automatic confirmation for eligible scripts. The worker holds uncertain work, including whole questions scored zero, and continues with the rest. Teacher-only criteria stay with the teacher.
+4. **Mark and review.** Teacher review is the default. An approved live exam can opt into automatic confirmation for eligible scripts. The worker holds uncertain work, including unverified whole-question zeros, and continues with the rest. Teacher-only criteria stay with the teacher.
 5. **Return work.** Confirmed results support marked PDFs, feedback slips and configured IPP printing. Releasing marks to students remains a separate teacher action.
 
 | Mode | What you can show | What it needs |
 | --- | --- | --- |
 | Offline demo or `/demo` | A fictional Chemistry example with animated marks | A browser and the file or running site |
 | Signed-in practice | Real dashboard, fictional classes, uploads and teacher review | Local app, worker and a separate mock database |
-| Live marking | Local proposals or GPT-6 Luna on issued answer boxes | Installed school reader, approved guide and tested marker. Luna requires internet and an API key |
+| Live marking | Local proposals or GPT-6 Luna on issued answer boxes | Approved guide and tested marker. The local reader is optional for direct named-paper checks. Luna requires internet and an API key |
 | Virtual F100C1 | Stroke plans for eligible confirmed papers on their scanned pages | Live workflow and issued named papers. No printer required |
 | School printer | New copies or slips | Configured PDF-capable IPP printer |
 

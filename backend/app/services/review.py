@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.clock import utcnow
 from app.config import Settings
 from app.db.models import (
+    AnswerSheet,
     ErrorCategory,
     Exam,
     ExamStatus,
@@ -28,6 +29,7 @@ from app.db.models import (
     MarkSchemePoint,
     Page,
     PageState,
+    PaperBox,
     PrintJob,
     Question,
     QuestionComment,
@@ -54,6 +56,7 @@ from app.schemas.review import (
     ReviewTotalsOut,
     ScriptReviewOut,
     TranscriptionVersionOut,
+    VerificationOut,
 )
 from app.services import audit, coaching, jobs, transcripts, vision
 from app.services.access import get_visible_exam, get_visible_script
@@ -181,9 +184,27 @@ def set_decision(
         decision.final_half_marks = half
     if category is not None:
         decision.final_category = category
+    elif (
+        decision.verification
+        and half is not None
+        and decision.final_category is not None
+        and (decision.final_category == ErrorCategory.CORRECT) != (half == point.half_marks)
+    ):
+        decision.final_category = (
+            ErrorCategory.CORRECT if half == point.half_marks else ErrorCategory.CONCEPTUAL_ERROR
+        )
     elif decision.final_category is None and decision.final_half_marks is not None:
         # A fresh decision needs a category too: take the AI's, or "correct" for full marks.
-        if decision.error_category is not None:
+        if decision.verification and (
+            decision.verification.get("status") != "verified"
+            or decision.final_half_marks != decision.proposed_half_marks
+        ):
+            decision.final_category = (
+                ErrorCategory.CORRECT
+                if decision.final_half_marks == point.half_marks
+                else ErrorCategory.CONCEPTUAL_ERROR
+            )
+        elif decision.error_category is not None:
             decision.final_category = decision.error_category
         elif decision.final_half_marks == point.half_marks:
             decision.final_category = ErrorCategory.CORRECT
@@ -253,9 +274,24 @@ def accept_all(db: Session, actor: User, script_id: int) -> int:
     accepted = 0
     decisions = current_decisions(db, [script.id])
     for question in exam_questions(db, script.exam_id):
-        # A whole-question zero must be reviewed individually. Text alone cannot
-        # distinguish a missed answer from a blank response on the original.
+        # Cloud zero scores require the extra visual check. Text-only zeros stay open.
         rows = {p.id: decisions.get((script.id, p.id)) for p in question.points}
+        if any(d and d.prompt_version == vision.CLOUD_VERSION for d in rows.values()):
+            from app.services.stacks import verified
+
+            proposed_scores = {pid: d.proposed_half_marks if d else None for pid, d in rows.items()}
+            whole_zero = score_question(question, proposed_scores) == 0
+
+            for p in question.points:
+                d = rows[p.id]
+                if (
+                    d
+                    and d.final_half_marks is None
+                    and verified(d, extra=whole_zero)
+                    and not (p.rules or {}).get("teacher_only")
+                ):
+                    accepted += _accept(db, actor, d, "accept_all", keep_category=True)
+            continue
         proposed = {pid: d.proposed_half_marks if d else None for pid, d in rows.items()}
         if (
             question.answer_space == "drawing"
@@ -684,6 +720,7 @@ def _summaries(
     out: dict[int, _Summary] = {}
     for script in scripts:
         summary = _Summary()
+        unresolved = False
         for question in questions:
             proposed = final = None
             for point in question.points:
@@ -698,12 +735,18 @@ def _summaries(
                     if d.proposed_half_marks < point.half_marks:
                         summary.deductions += 1
                         summary.deducted_half += point.half_marks - d.proposed_half_marks
-                if d.confidence is not None:
+                resolved = bool(
+                    d.verification
+                    and d.final_half_marks is not None
+                    and d.final_category is not None
+                )
+                if d.confidence is not None and not resolved:
                     summary.min_confidence = min(
                         summary.min_confidence if summary.min_confidence is not None else 1.0,
                         d.confidence,
                     )
-                if d.error_category == ErrorCategory.TRANSCRIPTION_UNCERTAIN:
+                if d.error_category == ErrorCategory.TRANSCRIPTION_UNCERTAIN and not resolved:
+                    unresolved |= bool(d.verification)
                     summary.uncertain += 1
                 if d.final_half_marks is not None:
                     final = (final or 0) + d.final_half_marks
@@ -733,6 +776,8 @@ def _summaries(
                 )
             if final is not None:
                 summary.final_half = (summary.final_half or 0) + min(final, question.max_half_marks)
+        if unresolved:
+            summary.proposed_half = summary.final_half = None
         out[script.id] = summary
     return out
 
@@ -929,8 +974,31 @@ def script_review(db: Session, actor: User, script_id: int) -> ScriptReviewOut:
             )
         )
 
+    answer_pages: dict[int, list[int]] = defaultdict(list)
+    if any(d.verification for d in decisions.values()):
+        for qid, pid in db.execute(
+            select(PaperBox.question_id, Page.id)
+            .select_from(PaperBox)
+            .join(
+                AnswerSheet,
+                (AnswerSheet.exam_id == PaperBox.exam_id)
+                & (AnswerSheet.page_number == PaperBox.page_number),
+            )
+            .join(Page, Page.answer_sheet_id == AnswerSheet.id)
+            .where(
+                PaperBox.exam_id == script.exam_id,
+                Page.script_id == script.id,
+                Page.state == PageState.ASSIGNED,
+                AnswerSheet.student_id == script.student_id,
+                AnswerSheet.active.is_(True),
+            )
+            .order_by(PaperBox.page_number)
+        ):
+            if pid not in answer_pages[qid]:
+                answer_pages[qid].append(pid)
     question_out = []
     totals = _Summary()
+    pending_verification = False
     for question in questions:
         points = []
         proposed = final = None
@@ -953,6 +1021,9 @@ def script_review(db: Session, actor: User, script_id: int) -> ScriptReviewOut:
                 totals.decided += d.final_category is not None
             points.append(
                 ReviewPointOut(
+                    verification=VerificationOut.model_validate(d.verification)
+                    if d and d.verification
+                    else None,
                     teacher_only=bool((point.rules or {}).get("teacher_only", False)),
                     id=point.id,
                     position=point.position,
@@ -998,20 +1069,32 @@ def script_review(db: Session, actor: User, script_id: int) -> ScriptReviewOut:
         totals.deductions += deductions
         totals.deducted_half += deducted
         complete = all(p.final_marks is not None for p in points)
-        guidance = coaching.advice(
-            question,
-            final_capped if complete else proposed_capped,
-            [
-                (p.final_category if complete else p.error_category, p.description)
-                for p in points
-                if (p.final_marks if complete else p.proposed_marks) is not None
-                and ((p.final_marks if complete else p.proposed_marks) or 0) < p.max_marks
-            ],
-            actor.preferred_language.value,
-            exam.show_scheme_to_students,
+        open_check = any(
+            p.verification
+            and p.verification.status != "verified"
+            and (p.final_marks is None or p.final_category is None)
+            for p in points
+        )
+        pending_verification |= open_check
+        guidance = (
+            ""
+            if open_check
+            else coaching.advice(
+                question,
+                final_capped if complete else proposed_capped,
+                [
+                    (p.final_category if complete else p.error_category, p.description)
+                    for p in points
+                    if (p.final_marks if complete else p.proposed_marks) is not None
+                    and ((p.final_marks if complete else p.proposed_marks) or 0) < p.max_marks
+                ],
+                actor.preferred_language.value,
+                exam.show_scheme_to_students,
+            )
         )
         question_out.append(
             ReviewQuestionOut(
+                answer_page_ids=answer_pages[question.id],
                 guidance=guidance,
                 visual=vision.needs_image(question),
                 id=question.id,
@@ -1020,8 +1103,8 @@ def script_review(db: Session, actor: User, script_id: int) -> ScriptReviewOut:
                 max_marks=from_half_marks(question.max_half_marks),
                 points=points,
                 comment=comments.get(question.id, ""),
-                proposed_total=_marks(proposed_capped),
-                final_total=_marks(final_capped),
+                proposed_total=None if open_check else _marks(proposed_capped),
+                final_total=None if open_check else _marks(final_capped),
                 deductions=deductions,
                 marks_deducted=from_half_marks(deducted),
             )
@@ -1056,8 +1139,8 @@ def script_review(db: Session, actor: User, script_id: int) -> ScriptReviewOut:
         questions=question_out,
         totals=ReviewTotalsOut(
             max_total=from_half_marks(sum(q.max_half_marks for q in questions)),
-            proposed_total=_marks(totals.proposed_half),
-            final_total=_marks(totals.final_half),
+            proposed_total=None if pending_verification else _marks(totals.proposed_half),
+            final_total=None if pending_verification else _marks(totals.final_half),
             decided_points=totals.decided,
             total_points=total_points,
             deductions=totals.deductions,

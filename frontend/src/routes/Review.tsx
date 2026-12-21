@@ -101,7 +101,18 @@ function ReviewScreen({
   const scriptId = review.script.id;
   const points = useMemo(() => flatPoints(review.questions), [review.questions]);
   const [focus, setFocus] = useState(() => {
-    const q = Number(new URLSearchParams(window.location.search).get("question"));
+    const params = new URLSearchParams(window.location.search);
+    const q = Number(params.get("question"));
+    const target = Number(params.get("point"));
+    const requested = points.findIndex(({ point }) => point.id === target);
+    if (requested >= 0) return requested;
+    if (!q) {
+      const held = points.findIndex(
+        ({ point: p }) =>
+          p.verification && p.verification.status !== "verified" && p.final_marks === null,
+      );
+      if (held >= 0) return held;
+    }
     return Math.max(
       0,
       points.findIndex((p) => p.question.id === q),
@@ -110,7 +121,8 @@ function ReviewScreen({
   const [reopenReason, setReopenReason] = useState("");
   const [pageIndex, setPageIndex] = useState(() => {
     const id = Number(new URLSearchParams(window.location.search).get("page"));
-    const i = review.pages.findIndex((p) => p.id === id);
+    const actual = id || points[focus]?.question.answer_page_ids?.[0];
+    const i = review.pages.findIndex((p) => p.id === actual);
     return i < 0 ? firstAnswerPage(review.pages) : i;
   });
   const [view, setView] = useState(FIT);
@@ -149,6 +161,13 @@ function ReviewScreen({
   // When the focus moves to another point, keep it in view and show the page its evidence is on.
   const focusedId = current?.point.id;
   const focusedEvidence = current?.point.evidence ?? "";
+  const answerPage = currentQuestion?.answer_page_ids?.[0];
+  const held = points.filter(
+    ({ point: p }) =>
+      p.verification &&
+      p.verification.status !== "verified" &&
+      (p.final_marks === null || p.final_category === null),
+  );
   const pagesRef = useRef(review.pages);
   const editingRef = useRef(editing);
   // Opening a script shows its top (student, total); only later focus moves scroll.
@@ -166,14 +185,20 @@ function ReviewScreen({
       selectedFromPaper.current = false;
       return;
     }
-    if (editingRef.current || !focusedEvidence) return;
+    if (editingRef.current) return;
+    if (answerPage) {
+      const idx = pagesRef.current.findIndex((p) => p.id === answerPage);
+      if (idx >= 0) setPageIndex(idx);
+      return;
+    }
+    if (!focusedEvidence) return;
     const onPage = pagesRef.current.findIndex(
       (p) =>
         p.transcription !== null &&
         highlight(p.transcription.text, focusedEvidence).some((s) => s.mark),
     );
     if (onPage >= 0) setPageIndex(onPage);
-  }, [focusedId, focusedEvidence]);
+  }, [focusedId, focusedEvidence, answerPage]);
 
   useEffect(() => {
     if (editing) textarea.current?.focus();
@@ -735,6 +760,24 @@ function ReviewScreen({
         </div>
 
         <div className="review-right">
+          {editable && held.length > 0 && (
+            <div className="luna-nav">
+              <strong>{t("verify.check", { number: held.length })}</strong>
+              {held.map((item) => (
+                <button
+                  key={item.point.id}
+                  type="button"
+                  className="button-secondary button-small"
+                  aria-pressed={item.point.id === focusedId}
+                  onClick={() => {
+                    setFocus(points.indexOf(item));
+                  }}
+                >
+                  {item.question.label} · {t("verify.point", { number: item.point.position + 1 })}
+                </button>
+              ))}
+            </div>
+          )}
           {review.questions.length > 1 && (
             <nav className="question-nav" aria-label={t("review.questions")}>
               <ol>
@@ -793,6 +836,7 @@ function ReviewScreen({
                 <p className="question-prompt">{currentQuestion.prompt_text}</p>
               )}
               {editable &&
+                !currentQuestion.points.some((p) => p.verification) &&
                 currentQuestion.proposed_total === 0 &&
                 currentQuestion.points.some((p) => p.final_marks === null) && (
                   <p className="notice" role="status">
@@ -801,7 +845,11 @@ function ReviewScreen({
                 )}
               {currentQuestion.visual && (
                 <p className="notice">
-                  {currentQuestion.points.some((p) => p.prompt_version === "visual-box-v1")
+                  {currentQuestion.points.some(
+                    (p) =>
+                      p.prompt_version === "visual-box-v1" ||
+                      p.prompt_version?.startsWith("openai-box-"),
+                  )
                     ? t("stack.visual")
                     : t("stack.noVisual")}
                 </p>
@@ -1001,6 +1049,27 @@ function PointRow({
           {t("review.alsoAccept", { alternatives: point.alternatives.join("; ") })}
         </p>
       )}
+      {point.verification && (
+        <div
+          className={
+            point.verification.status === "verified" ? "luna-proof" : "luna-proof needs-check"
+          }
+        >
+          <strong>{t("verify." + point.verification.status)}</strong>
+          <div>
+            {point.verification.checks.map((check, i) => (
+              <span key={i}>
+                {t("verify.read", { number: i + 1 })} ·{" "}
+                {check.marks === null
+                  ? t("verify.unreadable")
+                  : String(check.marks) + "/" + String(point.max_marks)}{" "}
+                · {t("category." + check.category)} · {Math.round(check.confidence * 100)}%
+              </span>
+            ))}
+          </div>
+          {point.proposed_marks === null && <p>{point.evidence}</p>}
+        </div>
+      )}
       {point.proposed_marks !== null ? (
         <div className="proposal">
           <span className="proposal-ai">
@@ -1033,7 +1102,9 @@ function PointRow({
           />
         </div>
       ) : (
-        <p className="muted small">{t("review.noProposalShort")}</p>
+        <p className="muted small">
+          {t(point.verification ? "verify.decide" : "review.noProposalShort")}
+        </p>
       )}
       <div className="decision">
         <span className="field-label">{t("review.teacherMarks")}</span>

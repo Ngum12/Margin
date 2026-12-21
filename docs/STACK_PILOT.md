@@ -5,8 +5,7 @@ Use a new practice exam and copies for the first run. Keep the originals and an 
 ## Choose a marker
 
 The instructions below use local models. For cloud marking, follow the [Luna setup and
-switching guide](LUNA.md). Keep the local reader running. The same approval and review
-workflow applies, with two image assessments per question using the cloud model.
+switching guide](LUNA.md). The direct named-paper option skips local transcription. Cloud checks use two or three visual assessments per eligible question. The zero-score rule in the local table below applies to local models.
 
 ## Set up once for the school
 

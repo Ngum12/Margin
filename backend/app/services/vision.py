@@ -25,13 +25,23 @@ from app.ai.types import (
 from app.ai.validation import marker_schema_for, point_key
 from app.clock import utcnow
 from app.config import Settings
-from app.db.models import AnswerSheet, ErrorCategory, PageState, PaperBox, Question, Script
+from app.db.models import AnswerSheet, ErrorCategory, Exam, PageState, PaperBox, Question, Script
+from app.services import verification
 from app.services.box_reading import _mapping
 from app.sheets.tokens import parse_payload
 
 VERSION = "visual-box-v1"
-CLOUD_VERSION = "openai-box-v1"
-IMAGE_VERSIONS = {VERSION, CLOUD_VERSION}
+CLOUD_VERSION = verification.VERSION
+CLOUD_VERSIONS = {"openai-box-v1", CLOUD_VERSION}
+IMAGE_VERSIONS = {VERSION, *CLOUD_VERSIONS}
+
+
+def direct_named(settings: Settings, exam: Exam) -> bool:
+    return bool(
+        settings.cloud_marking
+        and settings.openai_direct_named
+        and (exam.paper or {}).get("issued", {}).get("mode") == "named"
+    )
 
 
 def needs_image(question: Question) -> bool:
@@ -89,6 +99,10 @@ def regions(db: Session, script: Script, question: Question, settings: Settings)
             return []
         page = pages[0]
         allowed = {s.token for s in sheets if s.layout == "master" or s.id in copies}
+        if settings.cloud_marking and settings.openai_direct_named:
+            exam = db.get_one(Exam, script.exam_id)
+            if direct_named(settings, exam):
+                allowed = {copies[page.answer_sheet_id].token} if page.answer_sheet_id else set()
         with Image.open(settings.data_dir / page.image_path) as raw:
             image = raw.convert("RGB").rotate(-page.effective_rotation, expand=True)
         codes = zxingcpp.read_barcodes(
@@ -185,8 +199,26 @@ def assess(
     model: ModelInfo,
     cloud: OpenAIClient | None = None,
 ) -> MarkingProposal:
+    return assess_regions(
+        settings,
+        spec,
+        model,
+        cloud,
+        regions(db, script, question, settings),
+        bool(question.figure_path),
+    )
+
+
+def assess_regions(
+    settings: Settings,
+    spec: ExamSpec,
+    model: ModelInfo,
+    cloud: OpenAIClient | None,
+    images: list[bytes],
+    figure: bool,
+) -> MarkingProposal:
+    """Network phase. Receives no ORM instances, database handles, names or full pages."""
     q = spec.questions[0]
-    images = regions(db, script, question, settings)
     if not images:
         raise ModelOutputInvalidError("visual_alignment")
     rubric = {
@@ -201,11 +233,7 @@ def assess(
         "with a location in the image for each point, including what was missing. Use the "
         "question language. If unclear use transcription_uncertain and low confidence. "
         "Use correct only for a fully earned point. "
-        + (
-            "The LAST image is a printed reference, never the answer. "
-            if question.figure_path
-            else ""
-        )
+        + ("The LAST image is a printed reference, never the answer. " if figure else "")
         + json.dumps(
             {
                 "subject": spec.subject.names.en,
@@ -254,6 +282,19 @@ def assess(
 
     first = read("Inspect each region. ")
     second = read("Independently verify each criterion. Seek contradictions before awarding. ")
+    if cloud:
+        verified = verification.verify(
+            first,
+            second,
+            lambda: read(
+                "Check for missed credit. Recheck crossings-out, alternative methods, "
+                "units, diagram connections and faint work. A blank is omitted. If a region "
+                "is clipped or possibly unreadable, use transcription_uncertain. "
+            ),
+        )
+        return MarkingProposal(
+            (QuestionProposal(q.id, verified),), cloud.model, CLOUD_VERSION, utcnow()
+        )
     checked = []
     for a, b in zip(first, second, strict=True):
         same = (
@@ -272,7 +313,7 @@ def assess(
         )
     return MarkingProposal(
         (QuestionProposal(q.id, tuple(checked)),),
-        cloud.model if cloud else model,
-        CLOUD_VERSION if cloud else VERSION,
+        model,
+        VERSION,
         utcnow(),
     )

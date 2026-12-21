@@ -9,7 +9,8 @@ from app.api.deps import AppSettings, CurrentUser, DbSession
 from app.db.models import ErrorCategory, TranscriptionSource
 from app.marks import from_half_marks
 from app.schemas.common import ApiModel
-from app.services import ai_marking, ai_progress, page_check, stacks, system_status
+from app.services import ai_marking, ai_progress, page_check, stacks, system_status, vision
+from app.services.access import get_visible_exam
 
 router = APIRouter(tags=["ai"])
 
@@ -25,6 +26,7 @@ class FlaggedOut(ApiModel):
 
 
 class SystemStatusOut(ApiModel):
+    direct_named: bool
     worker_online: bool
     ai_backend: str
     model_server_reachable: bool
@@ -77,9 +79,12 @@ class AiResultsOut(ApiModel):
     decisions: list[DecisionOut]
 
 
-def _system(db: DbSession, settings: AppSettings) -> SystemStatusOut:
+def _system(db: DbSession, settings: AppSettings, *, direct: bool | None = None) -> SystemStatusOut:
     model = system_status.model_server_status(settings)
     return SystemStatusOut(
+        direct_named=(settings.cloud_marking and settings.openai_direct_named)
+        if direct is None
+        else direct,
         worker_online=system_status.worker_online(db),
         ai_backend=model.backend,
         model_server_reachable=model.reachable,
@@ -110,7 +115,9 @@ def status(exam_id: int, db: DbSession, user: CurrentUser, settings: AppSettings
         jobs_queued=result.jobs_queued,
         jobs_running=result.jobs_running,
         jobs_failed=result.jobs_failed,
-        system=_system(db, settings),
+        system=_system(
+            db, settings, direct=vision.direct_named(settings, get_visible_exam(db, user, exam_id))
+        ),
     )
 
 

@@ -226,6 +226,7 @@ export interface SystemStatus {
   ai_backend: string;
   model_server_reachable: boolean;
   reader_model: string;
+  direct_named?: boolean;
   reader_model_installed: boolean;
   marker_model: string;
   marker_model_installed: boolean;
@@ -327,6 +328,10 @@ export interface ReviewPage {
 }
 
 export interface ReviewPoint {
+  verification?: {
+    status: string;
+    checks: { marks: number | null; category: ErrorCategory; confidence: number }[];
+  } | null;
   teacher_only?: boolean;
   id: number;
   position: number;
@@ -348,6 +353,7 @@ export interface ReviewPoint {
 }
 
 export interface ReviewQuestion {
+  answer_page_ids?: number[];
   guidance?: string;
   visual?: boolean;
   id: number;

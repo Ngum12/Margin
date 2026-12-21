@@ -510,6 +510,7 @@
     "cloudCheck": "Vérifier le lecteur et OpenAI · {{model}}",
     "cloudReady": "OpenAI · {{model}} accessible",
     "retirement": "OpenAI prévoit l’arrêt de {{model}} le {{date}}. Demandez à l’administration de tester un autre modèle avant cette date.",
+    "cloudDirect": "Sur les copies nominatives, {{model}} lit les zones de réponse vérifiées par QR avec la question, le barème et la figure éventuelle. Pas de transcription intégrale. Les modèles à photocopier nécessitent toujours le lecteur local.",
     "cloudHelp": "OpenAI · {{model}} corrige les zones de réponse recadrées à partir de la question, des figures et du barème approuvé. L’identification et la transcription restent locales. Vérifiez les zones non reconnues.",
     "title": "Correction par l'IA",
     "help": "Le modèle local lit les réponses et propose des notes justifiées. Vérifiez les copies signalées dans Pile de copies.",
@@ -1300,6 +1301,22 @@
     "printOffline": "État de l’impression indisponible. Vérifiez l’imprimante avant de demander une autre copie.",
     "masterPage": "Le QR imprimé détermine l’examen et la page. Vérifiez le numéro de candidat et le nom manuscrits dans le registre.",
     "verifyMaster": "Associer le scan {{page}} du lot n° {{batch}} à {{student}} pour {{exam}} et recorriger si nécessaire ?"
+  },
+  "verify": {
+    "parallel": "Jusqu’à {{limit}} questions en parallèle",
+    "stats": "{{verified}} points vérifiés · {{extra}} points contrôlés trois fois",
+    "check": "Points à vérifier · {{number}}",
+    "point": "Point {{number}}",
+    "split": "Notes différentes",
+    "unreadable": "Illisible",
+    "confidence": "Confiance faible",
+    "reason": "Motifs différents",
+    "zero": "Zéro à vérifier",
+    "verified": "Vérifié",
+    "read": "Lecture {{number}}",
+    "decide": "Consultez la copie originale et choisissez une note. Ce point reste ouvert en attendant votre décision.",
+    "explain": "Deux lectures par question. Une troisième lecture contrôle les zéros, les omissions et certains cas limites. La correction continue pendant votre vérification.",
+    "policy": "Pour les nouvelles copies nominatives, Margin peut valider les points dont les notes concordent avec au moins {{threshold}} % de confiance à chaque lecture. Un zéro à une question ou une omission exige une troisième lecture. Vous vérifiez les passages illisibles et les notes divergentes avant tout retour."
   },
   "stack": {
     "changed": "Le modèle a changé. La confirmation automatique est suspendue. Vérifiez le nouveau modèle puis approuvez à nouveau le mode de restitution pour les prochaines copies.",

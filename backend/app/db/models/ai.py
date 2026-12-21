@@ -143,6 +143,7 @@ class MarkDecision(IdMixin, Base):
     ai_run: Mapped[int] = mapped_column(Integer, default=0)
     # The AI's proposal, in half-mark units (D-018). All proposal fields are empty for points a
     # teacher marks without an AI proposal (scripts flagged for manual marking).
+    verification: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     proposed_half_marks: Mapped[int | None] = mapped_column(Integer)
     evidence: Mapped[str] = mapped_column(Text, default="")
     # Where the evidence is: [[page id, line index in that page's text], ...] for the
