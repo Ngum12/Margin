@@ -2,48 +2,75 @@
 
 # Margin
 
-### From handwritten answers to teacher-confirmed results.
+### From handwritten answers to marked papers
 
-A local marking workspace for schools.
-Scan the scripts. Review the evidence. Return the feedback.
+Margin helps teachers prepare exams, match scanned pages to students, review evidence and return feedback.
+It runs on the school computer in English and French.
 
-**School-local AI & storage · Teacher-confirmed marks · English & French**
-
-[Get started](#get-started-on-windows) · [See the workspace](#inside-margin) · [School installation](docs/WINDOWS_SCHOOL_SETUP.md) · [Documentation](#documentation)
+[Try the demo](#try-the-demo) · [Teacher dashboard](#inside-margin) · [Windows setup](#get-started-on-windows) · [School pilot](docs/STACK_PILOT.md)
 
 </div>
 
-![Margin sign-in: an exam cover sheet that explains scan, pencil and ink beside the sign-in form](docs/images/sign-in.png)
+![Virtual F100C1 replay showing five ticks, a cross for the wrong neutron count and the total on a fictional Chemistry paper](docs/images/virtual.png)
+
+## Try the demo
+
+Open **Try the paper demo** at sign-in or on the teacher dashboard. On a running local
+installation you can also visit [the demo](http://127.0.0.1:8000/demo).
+Walk through a class register, approve the sample guide, see why one scan is held and
+watch the other paper receive five ticks, one cross and a circled total. Replay the
+pen or switch between English and French. The sample paper itself is in English.
+
+To make a **standalone presentation** with Node.js and npm, run from this checkout.
+
+```powershell
+Set-Location frontend
+npm ci
+npm run demo
+Start-Process .\offline\Margin-Demo.html
+```
+
+Copy that one HTML file to the presentation computer and open it in Edge or Chrome.
+It contains fictional data, preset decisions and pen paths from the virtual planner.
+It runs offline without an account, Python, model, database or printer. Use this file
+when presenting on a shared screen to avoid exposing a signed-in teacher session.
 
 ## Built around the school day
 
-Margin connects the photocopier, the marking desk and the school printer. A local
-model reads handwritten answers and proposes marks against a confirmed scheme.
-Teachers review the evidence and approve every final mark before returning work.
+1. **Prepare the exam.** Import a class, create or upload questions, and check the marking points. A teacher can request a local draft and edit it before approval.
+2. **Issue papers.** Use individually issued sheets for automatic confirmation. For a photocopied master, distribute the permanent candidate numbers. Give every printed side its own page identity.
+3. **Collect answers.** Upload a PDF, photograph pages or configure a school scan folder. Margin checks the page codes and register. A checked number on a shared sheet can match an eligible student even if their name is missing or reversed. Conflicting identities stay in the tray.
+4. **Mark and review.** Teacher review is the default. An approved live exam can opt into automatic confirmation for eligible scripts. The worker holds uncertain work, including whole questions scored zero, and continues with the rest. Teacher-only criteria stay with the teacher.
+5. **Return work.** Confirmed results support marked PDFs, feedback slips and configured IPP printing. Releasing marks to students remains a separate teacher action.
 
-After an exam, the default workflow needs **no file uploads or downloads**:
+| Mode | What you can show | What it needs |
+| --- | --- | --- |
+| Offline demo or `/demo` | A fictional Chemistry example with animated marks | A browser and the file or running site |
+| Signed-in practice | Real dashboard, fictional classes, uploads and teacher review | Local app, worker and a separate mock database |
+| Live marking | Local model proposals and an optional automatic workflow | Installed local models, approved guide and real checks on sample scripts |
+| Virtual F100C1 | Stroke plans for eligible confirmed papers on their scanned pages | Live workflow and issued named papers. No printer required |
+| School printer | New copies or slips | Configured PDF-capable IPP printer |
 
-| 01 · Scan | 02 · Review | 03 · Return |
-| :--- | :--- | :--- |
-| Press **Margin** on the photocopier. Page QR codes route the pile to the right exams and students. | Start with the least-confident scripts. Compare the scan, evidence and scheme; confirm the marks. | Press **Print** for feedback slips in register order. Release results separately to students. |
-
-Phone capture, manual uploads and PDF downloads are available when school hardware
-is unavailable. Original scripts remain the source of truth.
+**Machine status.** The F100C1 is a software simulator. It cannot feed, flip or ink an original.
+The [device integration notes](docs/F100C1.md) define the current boundary and the checks
+needed before connecting a physical prototype.
 
 ## Inside Margin
 
 ### A workspace that shows what needs attention
 
-Scan arrivals, review work and remark requests sit alongside the class registers
-and exam list, so teachers can move directly to the next task.
+The station shows the last worker heartbeat status, model availability, scan intake
+and configured printer. Open an active virtual queue to follow a script. The counts
+track confirmed scripts waiting for a plan, drawn successfully or held for review.
+Printer configuration alone does not establish that a printer is reachable.
 
-![Margin dashboard: navigation in the margin, the three stages of the pile and the exam mark book](docs/images/dashboard.png)
+![Teacher dashboard with virtual station, model and worker status, registers and exam queues](docs/images/dashboard.png)
 
 ### The answer and the reasoning, side by side
 
 The marking desk keeps the original page beside the mark-scheme checklist.
 Evidence, proposed marks and teacher decisions stay visible together, with keyboard
-shortcuts for review. Diagrams and other teacher-only items require a human mark.
+shortcuts for review. Visual questions can use image evidence. Teacher-only items require a human mark.
 
 ![Margin marking desk showing a synthetic script beside its evidence and marking checklist](docs/images/marking-desk.png)
 
@@ -91,8 +118,8 @@ print recovery procedure, upgrade precautions and checks to run on school equipm
 
 - **Local by design.** The database, scripts and AI model stay on the school box.
   Fonts and assets are bundled; there is no external AI service or telemetry.
-- **Teachers decide.** A model proposal is never a final mark. Confirming marks
-  and releasing results are separate actions.
+- **Teachers decide.** An automatic policy needs explicit per-exam approval.
+  Confirmation and student release are separate actions.
 - **Access is scoped.** Administrators, department heads, teachers and students
   have server-enforced permissions. Students see their own released records.
 - **Recovery is planned.** Persistent jobs resume after interruption. Local
@@ -129,7 +156,7 @@ npm run build
 Set-Location ..
 ```
 
-For a local demonstration, set `MARGIN_ENV=development` and
+For a fresh signed-in practice installation, set `MARGIN_ENV=development` and
 `MARGIN_AI_BACKEND=mock` in `.env`. Then create the school and administrator:
 
 ```powershell
@@ -168,10 +195,10 @@ and does not measure real marking accuracy.
 <details>
 <summary><strong>Update an existing installation</strong></summary>
 
-Back up first, stop the launcher and worker, then run from the repository root:
+Verify a backup and stop the launcher and worker. Check that the current branch tracks the approved release and the working tree is clean. Then run from the repository root.
 
 ```powershell
-git pull origin main
+git pull --ff-only
 Set-Location backend
 uv sync --frozen
 Set-Location ..\frontend
@@ -192,6 +219,7 @@ does not replace the frontend already being served. Startup applies migrations.
 | [Windows quick start](docs/WINDOWS_QUICKSTART.md) | Installation commands, teacher workflow, student access and backup essentials. |
 | [School hardware & home access](docs/WINDOWS_SCHOOL_SETUP.md) | Native Windows SMB, copier setup, IPP printing and optional public student HTTPS. |
 | [Installation & recovery](docs/INSTALL.md) | HTTPS, Docker alternative, startup, upgrades and a restore checklist. |
+| [Paper stack](docs/STACK_PILOT.md) · [Virtual pen](docs/F100C1.md) | Automation, holds, model settings and the prototype boundary. |
 | [Pilot guide](docs/PILOT_GUIDE.md) | Building a question paper, candidate numbers, scanning, the tray and what to record. |
 | [Blueprint implementation audit](docs/BLUEPRINT_AUDIT.md) | Delivered stages, format limitations and school acceptance checks. |
 | [Architecture & development rules](CLAUDE.md) | Application structure, permissions, review rules and engineering conventions. |
@@ -208,8 +236,8 @@ Run the complete check suite from the repository root:
 python scripts/check.py
 ```
 
-It covers Python formatting, lint, types and tests; dependency notices; frontend
-formatting, lint, types, tests and production build; and real-browser workflows.
+It checks Python formatting, lint, types, tests and dependency notices. It also checks frontend
+formatting, lint, types, tests, production and offline builds, and real-browser workflows.
 Browser checks use installed Edge; `MARGIN_BROWSER_PATH` can select another
 installed Chromium browser. No real student data is needed for the tests.
 

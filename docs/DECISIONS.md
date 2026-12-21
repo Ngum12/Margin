@@ -771,3 +771,17 @@ The first pilot scripts went to the tray although the pages looked clear. Two ca
   tray, which is correct.
 
 Tests in `test_papers.py` cover both; each fails on the old code.
+
+## D-080 · 2026-12-21 · Separate public practice, teacher marking and physical output
+
+A visitor can play the fictional example without credentials or requests for school data.
+The authenticated dashboard reports only accessible virtual queues. Enabling the virtual pen
+requires approval for the exam and the local model backend. Approval never releases results.
+The virtual plan records A4 units and origin. Physical motion remains disabled until a
+device can independently verify sheet identity, registration and safe recovery.
+See [F100C1](F100C1.md) for the interface and bench gates.
+
+A checked, eligible candidate number is the primary identity on a photocopied page.
+An unreadable name no longer blocks that match. A name indicating a different registered
+student, an invalid number or a manual recovery still requires review. Individually issued
+pages remain necessary for automatic confirmation and virtual pen placement.

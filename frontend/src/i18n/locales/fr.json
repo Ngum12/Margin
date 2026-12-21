@@ -1,4 +1,21 @@
 {
+  "station": {
+    "demo": "Essayer la démonstration",
+    "title": "F100C1 virtuel",
+    "guide": "Dans Correction, ouvrez les réglages de la pile et choisissez le F100C1 virtuel.",
+    "offline": "État indisponible",
+    "mock": "Modèle de test",
+    "ok": "Modèles disponibles",
+    "check": "Vérifiez les modèles locaux",
+    "worker": "Traitement en ligne",
+    "stopped": "Traitement hors ligne",
+    "inbox": "Dossier de scans activé",
+    "upload": "Dépôt de PDF",
+    "printer": "Imprimante configurée",
+    "only": "Simulation uniquement",
+    "stats": "{{queued}} en attente · {{done}} tracés · {{held}} à vérifier",
+    "training": "La correction automatique nécessite les modèles locaux. Découvrez le stylo avec la copie fictive."
+  },
   "app": {
     "title": "Margin"
   },
@@ -184,7 +201,7 @@
   "errors": {
     "generic": "Une erreur s'est produite. Veuillez réessayer.",
     "network": {
-      "unreachable": "Le serveur de l'Assistant de correction est injoignable. Vérifiez qu'il fonctionne sur cet ordinateur ou sur le réseau de l'établissement."
+      "unreachable": "Le serveur de Margin est injoignable. Vérifiez qu'il fonctionne sur cet ordinateur ou sur le réseau de l'établissement."
     },
     "server": {
       "error": "Le serveur a rencontré un problème. Veuillez réessayer."
@@ -495,7 +512,7 @@
     "progress": "En attente : {{waiting}} · Corrigées par l'IA : {{marked}} · À corriger à la main : {{flagged}}",
     "running": "En cours… ({{count}} tâches restantes)",
     "failedJobs": "{{count}} tâches ont échoué après plusieurs tentatives. Vérifiez les avertissements ci-dessus, puis relancez la correction par l'IA.",
-    "workerOffline": "Le programme de traitement en arrière-plan ne fonctionne pas ; rien ne sera traité. Redémarrez l'Assistant de correction.",
+    "workerOffline": "Le programme de traitement en arrière-plan ne fonctionne pas ; rien ne sera traité. Redémarrez Margin.",
     "modelServerDown": "Le serveur du modèle d'IA (Ollama) est injoignable. La correction démarrera à son retour.",
     "modelMissing": "Le modèle d'IA {{model}} n'est pas installé sur le serveur.",
     "flaggedTitle": "Copies à corriger à la main",
@@ -809,9 +826,9 @@
     "howTitle": "Comment se passe la correction ici",
     "step1": "Numérisez la pile de copies sur le photocopieur de l’école. Chaque page retrouve son élève grâce au code imprimé dessus.",
     "step2": "Margin lit chaque réponse et propose une note au crayon, avec les lignes qui la justifient.",
-    "step3": "Vous vérifiez chaque note et la validez à l’encre. Puis vous imprimez les fiches de retour.",
+    "step3": "Vérifiez les exceptions et les notes avant de publier les résultats.",
     "pencilLabel": "Crayon : proposé par Margin",
-    "inkLabel": "Encre : validé par vous",
+    "inkLabel": "Note confirmée",
     "accessHelp": "Besoin d’un accès ? L’administrateur de votre école peut vous aider.",
     "localTitle": "Votre école. Vos données.",
     "localDescription": "Les copies et les notes restent sur le serveur de votre école.",
@@ -900,7 +917,7 @@
     "print": "Imprimer les feuilles",
     "pdf": "Préparer un PDF",
     "download": "Télécharger le PDF",
-    "verifySuggestion": "Correspondance proposée par le modèle local. Vérifiez le nom manuscrit avant de confirmer.",
+    "verifySuggestion": "Correspondance proposée par le modèle local. Vérifiez le numéro de candidat dans le registre avant de confirmer.",
     "pageNumber": "Numéro de cette page supplémentaire",
     "missing": "Pages manquantes : {{pages}}"
   },
@@ -1209,6 +1226,7 @@
       "bad_check": "Le chiffre de contrôle du numéro est faux : erreur de lecture ou d'écriture probable.",
       "unknown_number": "Aucun élève de cette épreuve n'a ce numéro de candidat.",
       "name_mismatch": "Le nom ne correspond pas à l'élève qui a ce numéro.",
+      "number_only": "Numéro valide. Le nom n’a pas été confirmé.",
       "name_unclear": "Le numéro est valide mais le nom n'a pas pu être confirmé.",
       "unreadable": "Le numéro n’a pas pu être confirmé. Vérifiez l’original.",
       "duplicate_page": "Cet élève a déjà cette page.",
@@ -1216,7 +1234,7 @@
       "locked": "La copie de cet élève est déjà en cours de correction.",
       "wrong_student": "Cet élève n'est pas sur la liste de l'épreuve.",
       "sheets_need_ready": "L'épreuve n'est pas prête pour les numérisations.",
-      "confirm_match": "Le numéro et le nom concordent. Vérifiez avant d’attribuer la page.",
+      "confirm_match": "Vérifiez le numéro avant de confirmer.",
       "manual_review": "Lecture automatique désactivée. Vérifiez l’original avec le registre."
     },
     "assignSuggested": "Attribuer à {{name}}",

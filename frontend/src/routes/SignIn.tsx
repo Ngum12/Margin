@@ -114,6 +114,9 @@ export default function SignIn() {
                 <Icon name="next" size={20} />
               </button>
             </form>
+            <a className="student-entry" href="/demo">
+              {t("station.demo")} <Icon name="next" />
+            </a>
             <p className="signin-help">{t("studio.accessHelp")}</p>
             <Link to="/student" className="student-entry">
               {t("portal.signin")}

@@ -313,3 +313,11 @@ def virtual_pen(
     from app.services.f100c1 import read
 
     return read(db, user, script_id, settings.data_dir)
+
+
+@router.get("/station")
+def station(db: DbSession, user: CurrentUser, settings: AppSettings) -> dict[str, Any]:
+    """School-scoped snapshot without addresses, credentials or student details."""
+    from app.services.station import overview
+
+    return overview(db, user, settings)

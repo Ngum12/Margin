@@ -19,6 +19,7 @@ from app.services.access import get_visible_script, visible_exams
 from app.services.answer_sheets import readiness
 from app.services.red_pen import script_red_pen, upright_image
 from app.services.review import script_review
+from app.services.roster import eligible_student
 
 
 def symbols(
@@ -111,6 +112,7 @@ def signature(view: ScriptReviewOut) -> str:
 def build(db: Session, actor: User, s: Script, root: Path) -> Item:
     view = script_review(db, actor, s.id)
     guard(view)
+    check(eligible_student(db.get_one(Exam, s.exam_id), s.student), "penChanged")
     check(readiness(db, s.exam_id, s.student_id) == ([], False), "penChanged")
     pages = [p for p in view.pages if not p.is_cover]
     by_id = {p.id: p for p in s.pages}
@@ -121,6 +123,7 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
         check(
             sheet
             and sheet.active
+            and not sheet.spare
             and sheet.layout == "paper"
             and sheet.page_number == i
             and sheet.exam_id == s.exam_id
@@ -176,12 +179,23 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
         sum(m["kind"] == "tick" for page in output for m in page["items"])
         == view.totals.final_total
     )
-    return {"pages": output, "total": ink.total, "omitted": omitted, "revision": signature(view)}
+    return {
+        "schema": "margin.virtual.v1",
+        "units": "mm",
+        "origin": "top-left",
+        "paper": [210, 297],
+        "pages": output,
+        "total": ink.total,
+        "omitted": omitted,
+        "revision": signature(view),
+    }
 
 
 def operator(db: Session, exam: Exam) -> User | None:
     policy = exam.stack_policy or {}
     if policy.get("mode") != "f100c1" or exam.released_at:
+        return None
+    if not isinstance(policy.get("by"), int):
         return None
     user = db.get(User, policy["by"])
     if user and user.is_active and db.scalar(visible_exams(user).where(Exam.id == exam.id)):
@@ -242,8 +256,14 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> bool:
         old = db.get(PenRun, sid)
         if old and old.confirmed_at == stamp:
             return False
-        if plan and signature(script_review(db, user, sid)) != plan["revision"]:
-            reason, plan = "penChanged", {}
+        if plan:
+            try:
+                fresh = signature(script_review(db, user, sid)) == plan["revision"]
+                paths = {p.id: settings.data_dir / p.image_path for p in current.pages}
+                if not fresh or not all(digest(paths[p["id"]]) == p["sha"] for p in plan["pages"]):
+                    reason, plan = "penChanged", {}
+            except (OSError, KeyError):
+                reason, plan = "penFailed", {}
         db.merge(PenRun(script_id=sid, confirmed_at=stamp, reason=reason, plan=plan))
         audit.record(
             db,

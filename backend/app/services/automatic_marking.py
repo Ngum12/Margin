@@ -14,7 +14,11 @@ from app.services.answer_sheets import readiness
 
 
 def eligible(db: Session, exam: Exam, script: Script) -> bool:
-    if exam.status == ExamStatus.DRAFT or script.manual_reason:
+    if (
+        exam.status in (ExamStatus.DRAFT, ExamStatus.COMPLETED)
+        or exam.released_at
+        or script.manual_reason
+    ):
         return False
     pages = [p for p in script.pages if p.state == PageState.ASSIGNED and not p.is_cover]
     if not pages:

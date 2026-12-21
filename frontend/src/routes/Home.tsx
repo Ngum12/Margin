@@ -1,3 +1,4 @@
+import { Station } from "../components/Station";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
@@ -36,6 +37,7 @@ export default function Home() {
           </Link>
         </div>
       </header>
+      <Station />
       <nav className="ledger-tools" aria-label={t("desk.tools")}>
         <Link viewTransition to="/registers">
           <Icon name="classes" />

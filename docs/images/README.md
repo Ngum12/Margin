@@ -15,3 +15,6 @@ student-access uses a 1440 × 620 viewport. Routes: `/signin`, `/`,
 
 `page-check-fr.png` is a historical screenshot and is not part of the current
 README tour.
+
+The sign-in and dashboard captures were refreshed for D-080 using the same fictional
+seed. The virtual pen capture is the completed public demo at /demo with preset scores.

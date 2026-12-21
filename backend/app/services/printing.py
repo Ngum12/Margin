@@ -52,6 +52,15 @@ def request_print(
         raise ConflictError("Configure a printer first", code="hardware.no_printer")
     existing = db.scalar(select(PrintJob).where(PrintJob.request_key == f"{actor.id}:{key}"))
     if existing:
+        if (
+            existing.school_id != actor.school_id
+            or existing.requested_by_id != actor.id
+            or existing.exam_id != exam_id
+            or existing.kind != kind
+        ):
+            raise ConflictError("Print request mismatch", code="hardware.print_failed")
+        if exam_id is not None:
+            get_visible_exam(db, actor, exam_id)
         return existing
     scripts: list[Script] = []
     if exam_id is not None:

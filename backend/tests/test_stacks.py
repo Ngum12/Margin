@@ -119,7 +119,11 @@ def test_issued_duplex_holds_zero_but_next_student_prints(
                 from app.services import f100c1
 
                 assert not db.scalar(select(PrintJob))
+                queue = alice.get("/api/station").json()["queues"][0]
+                assert (queue["queued"], queue["done"], queue["held"]) == (1, 0, 0)
                 assert f100c1.tick(app.state.sessionmaker, local)
+                queue = alice.get("/api/station").json()["queues"][0]
+                assert (queue["queued"], queue["done"], queue["held"]) == (0, 1, 0)
                 assert not f100c1.tick(app.state.sessionmaker, local)
                 assert db.get(PenRun, first.id) is None
                 path = f"/api/scripts/{second.id}/f100c1"
@@ -129,6 +133,10 @@ def test_issued_duplex_holds_zero_but_next_student_prints(
                     PenRun, second.id
                 ).reason
                 plan = alice.get(path).json()
+                assert plan["schema"] == "margin.virtual.v1"
+                assert plan["units"] == "mm"
+                assert plan["origin"] == "top-left"
+                assert plan["paper"] == [210, 297]
                 assert plan["total"] == "6/6"
                 assert sum(m["kind"] == "tick" for p in plan["pages"] for m in p["items"]) == 6
                 assert len(plan["pages"]) == pages

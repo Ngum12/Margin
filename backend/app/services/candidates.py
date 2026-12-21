@@ -3,10 +3,9 @@
 The student writes their permanent candidate number (with its check digit) and their name in
 the page's header. The local model reads that strip only; the decision is made here, locally:
 
-- a valid number of a student on this exam's register, and a name that agrees: the page is
-  placed with that student (two independent signals agree, so nothing is guessed);
-- anything else stays in the tray with a suggestion and a note saying why (number unreadable,
-  check digit wrong, unknown number, name disagrees, name unclear). The teacher decides.
+A unique checked number identifies an eligible candidate. A missing, unclear or reordered
+name does not block it. A clearly identified different candidate is an identity conflict.
+An invalid or missing number never allows automatic assignment, even with a matching name.
 
 Nothing here is ever sent anywhere but the configured local model server, and the strip is
 never part of what the marking model sees (it is masked, services.answer_sheets).
@@ -62,8 +61,8 @@ class CandidateRead(BaseModel):
 class Decision:
     student_id: int | None  # set only when the page may be placed with this student
     suggested_id: int | None  # a suggestion for the teacher
-    note: str  # matched | empty | malformed | bad_check | unknown_number | name_mismatch |
-    # name_unclear | name_only | unreadable
+    note: str  # matched | number_only | empty | malformed | bad_check | unknown_number |
+    # name_mismatch | name_unclear | name_only | unreadable
 
 
 def _similarity(a: str, b: str) -> float:
@@ -104,17 +103,14 @@ def decide(db: Session, exam: Exam, number_text: str, name_text: str) -> Decisio
     if student is None:
         suggestion = _by_name(name, students) if name else None
         return Decision(None, suggestion, "unknown_number")
-    if not name or not student.display_name:
-        return Decision(None, student.id, "name_unclear")
-    score = _similarity(name, student.display_name)
+
+    score = _similarity(name, student.display_name or "")
     other = _by_name(name, students)
     if other is not None and other != student.id:
         return Decision(None, None, "name_mismatch")
     if score >= NAME_AGREES:
         return Decision(student.id, student.id, "matched")
-    if score < 0.35:
-        return Decision(None, None, "name_mismatch")
-    return Decision(None, student.id, "name_unclear")
+    return Decision(student.id, student.id, "number_only")
 
 
 def _header_region(upright: Image.Image, token: str | None) -> tuple[int, int, int, int]:
@@ -225,10 +221,17 @@ def _identify_intake(factory: sessionmaker[Session], settings: Settings, item_id
         image = settings.data_dir / item.image_path
         rotation = item.rotation
         token = sheet.token
+        original_sheet = sheet.id
     read, model = read_strip(settings, image, rotation, token)
     with factory() as db:
         item = db.get_one(IntakePage, item_id)
         if item.page_id or item.discarded or item.identification_model:
+            return
+        if (
+            item.answer_sheet_id != original_sheet
+            or item.rotation != rotation
+            or settings.data_dir / item.image_path != image
+        ):
             return
         exam = db.get_one(Exam, item.exam_id)
         decision = decide(db, exam, read.candidate_number, read.name)
@@ -260,10 +263,17 @@ def _identify_page(
         image = settings.data_dir / page.image_path
         rotation = page.effective_rotation
         token = sheet.token
+        original_sheet = sheet.id
     read, model = read_strip(settings, image, rotation, token)
     with factory() as db:
         page = db.get_one(Page, page_id)
         if page.state != PageState.UNASSIGNED or page.identification_model:
+            return
+        if (
+            page.answer_sheet_id != original_sheet
+            or page.effective_rotation != rotation
+            or settings.data_dir / page.image_path != image
+        ):
             return
         upload = db.get_one(Upload, page.upload_id)
         exam = db.get_one(Exam, upload.exam_id)

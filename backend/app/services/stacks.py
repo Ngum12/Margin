@@ -87,7 +87,7 @@ def _operator(db: Session, exam: Exam, script: Script) -> User | None:
         or exam.released_at
         or not script.ai_started_at
         or script.ai_started_at < datetime.fromisoformat(policy["since"])
-        or exam.status == ExamStatus.DRAFT
+        or exam.status in (ExamStatus.DRAFT, ExamStatus.COMPLETED)
     ):
         return None
     actor = db.get(User, policy["by"])

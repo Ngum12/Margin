@@ -297,6 +297,7 @@ def test_feedback_and_print_version_guards(
     )
     body = {"exam_id": exam["id"], "request_key": "c" * 20, "script_ids": [script_id]}
     job_id = alice.post("/api/print-jobs", json=body).json()["id"]
+    assert alice.post("/api/print-jobs", json={**body, "kind": "full"}).status_code == 409
     assert bruno.post("/api/print-jobs", json={**body, "request_key": "d" * 20}).status_code == 404
     assert (
         alice.post(
