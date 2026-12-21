@@ -23,11 +23,14 @@ export function Station() {
   const data = state.status === "ready" ? state.data : null;
   const ready =
     info?.model_server_reachable && info.reader_model_installed && info.marker_model_installed;
-  const status = !data?.local
-    ? t("station.mock")
-    : !info
-      ? t(model.status === "loading" ? "common.loading" : "station.offline")
-      : t(ready ? "station.ok" : "station.check");
+  const cloud = info?.ai_backend === "openai";
+  const status = cloud
+    ? t(ready ? "ai.cloudReady" : "ai.cloudCheck", { model: info.marker_model })
+    : !data?.local
+      ? t("station.mock")
+      : !info
+        ? t(model.status === "loading" ? "common.loading" : "station.offline")
+        : t(ready ? "station.ok" : "station.check");
   return (
     <section className="station" aria-label={t("station.title")}>
       <div className="station-head">
@@ -52,6 +55,12 @@ export function Station() {
           {t("station.demo")} <Icon name="next" size={18} />
         </a>
       </div>
+      {info?.marker_shutdown_date && (
+        <p role="status" className="notice notice-warning">
+          {t("ai.retirement", { model: info.marker_model, date: info.marker_shutdown_date })}
+        </p>
+      )}
+      {cloud && <p>{t("ai.cloudHelp", { model: info.marker_model })}</p>}
       {data &&
         (data.queues.length ? (
           <div className="station-jobs">

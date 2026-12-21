@@ -176,11 +176,11 @@ def model_config(user: AdminUser, settings: AppSettings) -> ModelConfigOut:
     """Read-only (brief screen 9): models are changed in the configuration, not in the app."""
     mock = settings.ai_backend == "mock"
     return ModelConfigOut(
-        ai_backend=settings.ai_backend,
-        model_host=urlsplit(settings.model_base_url).netloc,
+        ai_backend="openai" if settings.cloud_marking else settings.ai_backend,
+        model_host=urlsplit(settings.model_base_url).netloc.rsplit("@", 1)[-1],
         reader_model="mock" if mock else settings.reader_model,
-        marker_model="mock" if mock else settings.marker_model,
-        marker_evidence=settings.marker_evidence,
+        marker_model=settings.active_marker,
+        marker_evidence="image" if settings.cloud_marking else settings.marker_evidence,
         model_timeout_seconds=settings.model_timeout_seconds,
         model_output_retries=settings.model_output_retries,
         orientation_check=settings.orientation_check,

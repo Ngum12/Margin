@@ -2,6 +2,12 @@
 
 Use a new practice exam and copies for the first run. Keep the originals and an independently marked set for comparison. The test model demonstrates the screens. It cannot authorise automatic results.
 
+## Choose a marker
+
+The instructions below use local models. For cloud marking, follow the [Luna setup and
+switching guide](LUNA.md). Keep the local reader running. The same approval and review
+workflow applies, with two image assessments per question using the cloud model.
+
 ## Set up once for the school
 
 1. Use the installed Margin server with its worker running. For a fresh installation follow docs/INSTALL.md. The Studio demo uses temporary data. Never put school records in it.

@@ -12,7 +12,9 @@ Host and port come from MARGIN_HOST / MARGIN_PORT (or .env), defaulting to 127.0
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -51,13 +53,45 @@ def _frontend_is_stale() -> bool:
     return any(p.is_file() and p.stat().st_mtime > built for p in sources)
 
 
+def _select_marker(env: dict[str, str], marker: str | None) -> None:
+    """A one-launch override shared by the worker and web server. Never edit .env."""
+    if marker is None:
+        return
+    if marker == "ollama":
+        env.update(MARGIN_AI_BACKEND="ollama", MARGIN_MARKING_PROVIDER="ollama")
+        return
+    if not re.fullmatch(r"gpt-[A-Za-z0-9._-]{1,70}", marker):
+        sys.exit("Choose ollama or an OpenAI model ID such as gpt-6-luna.")
+    print(
+        f"OpenAI marking enabled for this launch ({marker}). "
+        "Answer crops, questions, figures and marking criteria will be sent to OpenAI. "
+        "Check pending scripts and school permission before proceeding."
+    )
+    if not env.get("MARGIN_OPENAI_API_KEY"):
+        if not sys.stdin.isatty():
+            sys.exit("Set MARGIN_OPENAI_API_KEY in the private server environment.")
+        key = getpass.getpass("OpenAI API key (hidden, Enter to cancel) ").strip()
+        if not key:
+            sys.exit("No key supplied. Margin has not started.")
+        env["MARGIN_OPENAI_API_KEY"] = key
+    env.update(
+        MARGIN_AI_BACKEND="ollama", MARGIN_MARKING_PROVIDER="openai", MARGIN_OPENAI_MODEL=marker
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dev", action="store_true", help="reload + Vite dev server")
     parser.add_argument("--rebuild", action="store_true", help="force a frontend rebuild")
+    parser.add_argument(
+        "--marker",
+        metavar="MODEL",
+        help="use ollama or an OpenAI vision model (gpt-6-luna) for this launch",
+    )
     args = parser.parse_args()
 
     env = {**_read_dotenv(), **os.environ, "UV_PYTHON_PREFERENCE": "only-managed"}
+    _select_marker(env, args.marker)
     # Runtime uses installed packages/cache; installation is an explicit step.
     env.setdefault("UV_OFFLINE", "true")
     env.setdefault("npm_config_offline", "true")
@@ -77,8 +111,11 @@ def main() -> int:
         port,
     ]
 
+    frontend_env = {
+        k: v for k, v in env.items() if k.upper() not in {"MARGIN_OPENAI_API_KEY", "OPENAI_API_KEY"}
+    }
     if not (FRONTEND / "node_modules").is_dir():
-        subprocess.run([npm, "ci"], cwd=FRONTEND, env=env, check=True)  # noqa: S603
+        subprocess.run([npm, "ci"], cwd=FRONTEND, env=frontend_env, check=True)  # noqa: S603
 
     # Bring the database schema up to date before serving (safe to run every time).
     migrate = [_tool("uv"), "run", "--frozen", "python", "-m", "app.cli", "migrate"]
@@ -89,7 +126,8 @@ def main() -> int:
     if args.dev:
         env.setdefault("MARGIN_ENV", "development")
         env["MARGIN_BACKEND_URL"] = f"http://{host}:{port}"
-        vite = subprocess.Popen([npm, "run", "dev"], cwd=FRONTEND, env=env)  # noqa: S603
+        frontend_env["MARGIN_BACKEND_URL"] = env["MARGIN_BACKEND_URL"]
+        vite = subprocess.Popen([npm, "run", "dev"], cwd=FRONTEND, env=frontend_env)  # noqa: S603
         worker = subprocess.Popen(worker_cmd, cwd=BACKEND, env=env)  # noqa: S603
         try:
             dev = subprocess.run([*uvicorn, "--reload"], cwd=BACKEND, env=env, check=False)  # noqa: S603
@@ -100,7 +138,7 @@ def main() -> int:
 
     if args.rebuild or _frontend_is_stale():
         print("Building frontend...", flush=True)
-        subprocess.run([npm, "run", "build"], cwd=FRONTEND, env=env, check=True)  # noqa: S603
+        subprocess.run([npm, "run", "build"], cwd=FRONTEND, env=frontend_env, check=True)  # noqa: S603
 
     # The background worker (uploads, AI marking) runs next to the web app.
     worker = subprocess.Popen(worker_cmd, cwd=BACKEND, env=env)  # noqa: S603

@@ -67,7 +67,13 @@ def configure(db: Session, user: User, exam_id: int, mode: str, settings: Settin
     exam.stack_policy = (
         None
         if mode == "review"
-        else {"mode": mode, "by": user.id, "since": utcnow().isoformat(), "threshold": CUTOFF}
+        else {
+            "mode": mode,
+            "by": user.id,
+            "since": utcnow().isoformat(),
+            "threshold": CUTOFF,
+            "cloud_model": settings.openai_model if settings.cloud_marking else None,
+        }
     )
     audit.record(
         db,
@@ -75,7 +81,7 @@ def configure(db: Session, user: User, exam_id: int, mode: str, settings: Settin
         entity_type="exam",
         entity_id=exam.id,
         action="stack_policy",
-        new_value={"mode": mode, "threshold": CUTOFF},
+        new_value={"mode": mode, "threshold": CUTOFF, "marker": settings.active_marker},
     )
 
 
@@ -144,7 +150,9 @@ def concern(exam: Exam, script: Script, rows: Decisions) -> tuple[str, str] | No
                 )
             ):
                 return "evidence", q.label
-            if vision.needs_image(q) != (d.prompt_version == vision.VERSION):
+            if d.prompt_version != vision.CLOUD_VERSION and vision.needs_image(q) != (
+                d.prompt_version == vision.VERSION
+            ):
                 return "visual", q.label
     return None
 
@@ -204,7 +212,7 @@ def grounded(db: Session, exam: Exam, script: Script, rows: Decisions) -> bool:
             return False
         for point in q.points:
             d = rows[script.id, point.id]
-            if d.prompt_version == vision.VERSION:
+            if d.prompt_version in vision.IMAGE_VERSIONS:
                 continue
             cited = []
             for page_id, line in d.evidence_refs or []:
@@ -263,6 +271,11 @@ def finish(db: Session, exam: Exam, script: Script, settings: Settings) -> None:
         return
     db.refresh(exam)
     if not _operator(db, exam, script):
+        return
+    # Existing automatic policies never authorise a new cloud model.
+    if (exam.stack_policy or {}).get("cloud_model") != (
+        settings.openai_model if settings.cloud_marking else None
+    ):
         return
     rows = current_decisions(db, [script.id])
     if concern(exam, script, rows) or not grounded(db, exam, script, rows):
@@ -483,6 +496,12 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
         "unplaced": unplaced,
         "inbox": inbox,
         "local": settings.ai_backend == "ollama",
+        "cloud_model": settings.openai_model if settings.cloud_marking else None,
+        "policy_changed": bool(
+            exam.stack_policy
+            and exam.stack_policy.get("cloud_model")
+            != (settings.openai_model if settings.cloud_marking else None)
+        ),
         "printer": bool(hardware and hardware.printer_uri),
         "watching": bool(hardware and hardware.inbox_enabled),
         "threshold": CUTOFF,

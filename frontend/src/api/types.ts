@@ -229,6 +229,7 @@ export interface SystemStatus {
   reader_model_installed: boolean;
   marker_model: string;
   marker_model_installed: boolean;
+  marker_shutdown_date?: string | null;
 }
 
 export interface AiStatus {

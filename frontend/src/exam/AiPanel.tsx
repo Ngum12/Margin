@@ -43,13 +43,20 @@ export function AiPanel({
 
   const waiting = (status.scripts.waiting ?? 0) + (status.scripts.transcribed ?? 0);
   const system = status.system;
+  const cloud = system.ai_backend === "openai";
   const problems = [
+    system.marker_shutdown_date &&
+      t("ai.retirement", { model: system.marker_model, date: system.marker_shutdown_date }),
+    cloud &&
+      !system.marker_model_installed &&
+      t("ai.cloudUnavailable", { model: system.marker_model }),
     !system.worker_online && t("ai.workerOffline"),
     !system.model_server_reachable && t("ai.modelServerDown"),
     system.model_server_reachable &&
       !system.reader_model_installed &&
       t("ai.modelMissing", { model: system.reader_model }),
     system.model_server_reachable &&
+      !cloud &&
       system.marker_model !== system.reader_model &&
       !system.marker_model_installed &&
       t("ai.modelMissing", { model: system.marker_model }),
@@ -72,7 +79,9 @@ export function AiPanel({
   return (
     <div className="panel">
       <h2>{t("ai.title")}</h2>
-      <p className="muted">{t("ai.help")}</p>
+      <p className="muted">
+        {cloud ? t("ai.cloudHelp", { model: system.marker_model }) : t("ai.help")}
+      </p>
       {problems.map((problem) => (
         <p key={problem} className="warning-text" role="status">
           {problem}

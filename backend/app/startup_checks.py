@@ -58,6 +58,10 @@ def check_startup_safety(settings: Settings) -> None:
     if not settings.allow_public_model_host and not model_host_is_local(settings.model_base_url):
         host = urlsplit(settings.model_base_url).hostname or settings.model_base_url
         raise UnsafeConfigurationError(PUBLIC_MODEL_HOST_MESSAGE.format(host=host))
+    if settings.cloud_marking and not settings.openai_key_valid:
+        raise UnsafeConfigurationError(
+            "Set MARGIN_OPENAI_API_KEY on the server or select MARGIN_MARKING_PROVIDER=ollama."
+        )
     _check_cookies(settings)
 
 

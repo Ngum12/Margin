@@ -91,6 +91,18 @@ export default function TrainingData() {
               : t("ai.modelServerDown")}
           </dd>
         </dl>
+        {status.marker_shutdown_date && (
+          <p role="status" className="notice notice-warning">
+            {t("ai.retirement", { model: status.marker_model, date: status.marker_shutdown_date })}
+          </p>
+        )}
+        {config.ai_backend === "openai" && (
+          <p role="status">
+            {t(status.marker_model_installed ? "ai.cloudReady" : "ai.cloudUnavailable", {
+              model: config.marker_model,
+            })}
+          </p>
+        )}
         <p className="muted small">{t("trainingData.configHelp")}</p>
       </div>
 

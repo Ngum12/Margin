@@ -262,7 +262,7 @@ def accept_all(db: Session, actor: User, script_id: int) -> int:
             or score_question(question, proposed) == 0
             or any(
                 d
-                and d.prompt_version == vision.VERSION
+                and d.prompt_version in vision.IMAGE_VERSIONS
                 and (
                     d.error_category == ErrorCategory.TRANSCRIPTION_UNCERTAIN
                     or (d.confidence or 0) < 0.95

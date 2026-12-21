@@ -13,6 +13,23 @@ It runs on the school computer in English and French.
 
 ![Virtual F100C1 replay showing five ticks, a cross for the wrong neutron count and the total on a fictional Chemistry paper](docs/images/virtual.png)
 
+## GPT-6 Luna marking
+
+[Set up Luna or switch models](docs/LUNA.md) for issued Margin papers. On a configured
+school computer with Ollama running, use this command to make Luna the primary marker for
+one launch. The terminal asks privately for the OpenAI project key if needed.
+
+```powershell
+python scripts/run.py --marker gpt-6-luna --rebuild
+```
+
+This enables external processing for all eligible jobs, including pending work. Use approved
+practice materials first. The school reader handles identity and transcription. Luna sees
+the answer crops, question, rubric and optional figure. The dashboard reports model access
+and any shutdown date the provider supplies. Stop the launcher and run
+`python scripts/run.py --marker ollama` for local marking. A model change pauses previous
+automatic confirmation policies until the teacher approves the new setup.
+
 ## Try the demo
 
 Open **Try the paper demo** at sign-in or on the teacher dashboard. On a running local
@@ -47,7 +64,7 @@ when presenting on a shared screen to avoid exposing a signed-in teacher session
 | --- | --- | --- |
 | Offline demo or `/demo` | A fictional Chemistry example with animated marks | A browser and the file or running site |
 | Signed-in practice | Real dashboard, fictional classes, uploads and teacher review | Local app, worker and a separate mock database |
-| Live marking | Local model proposals and an optional automatic workflow | Installed local models, approved guide and real checks on sample scripts |
+| Live marking | Local proposals or GPT-6 Luna on issued answer boxes | Installed school reader, approved guide and tested marker. Luna requires internet and an API key |
 | Virtual F100C1 | Stroke plans for eligible confirmed papers on their scanned pages | Live workflow and issued named papers. No printer required |
 | School printer | New copies or slips | Configured PDF-capable IPP printer |
 
@@ -116,8 +133,8 @@ print recovery procedure, upgrade precautions and checks to run on school equipm
 
 ## Your school keeps control
 
-- **Local by design.** The database, scripts and AI model stay on the school box.
-  Fonts and assets are bundled; there is no external AI service or telemetry.
+- **Local by default.** The school stores the database and original scans. Choosing OpenAI
+  sends cropped work and marking criteria outside the school. Assets are bundled locally.
 - **Teachers decide.** An automatic policy needs explicit per-exam approval.
   Confirmation and student release are separate actions.
 - **Access is scoped.** Administrators, department heads, teachers and students

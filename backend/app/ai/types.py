@@ -33,8 +33,8 @@ class ModelCallTimeoutError(ModelOutputInvalidError):
 @dataclass(frozen=True)
 class ModelInfo:
     name: str
-    version: str  # Ollama digest (shortened) or "mock-1"
-    source: str  # "ollama" or "mock"
+    version: str  # Ollama digest, OpenAI response model ID (prefixed) or "mock-1"
+    source: str  # "ollama", "openai" or "mock"
 
 
 @dataclass(frozen=True)
