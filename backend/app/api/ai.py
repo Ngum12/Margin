@@ -1,6 +1,6 @@
 """Start AI marking and follow its progress (the full queue screen is Phase 4)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter
@@ -32,6 +32,7 @@ class SystemStatusOut(ApiModel):
     reader_model_installed: bool
     marker_model: str
     marker_model_installed: bool
+    marker_shutdown_date: date | None
 
 
 class AiStatusOut(ApiModel):
@@ -82,10 +83,11 @@ def _system(db: DbSession, settings: AppSettings) -> SystemStatusOut:
         worker_online=system_status.worker_online(db),
         ai_backend=model.backend,
         model_server_reachable=model.reachable,
-        reader_model=settings.reader_model if model.backend == "ollama" else "mock",
+        reader_model=settings.reader_model if model.backend != "mock" else "mock",
         reader_model_installed=model.reader_model_installed,
-        marker_model=settings.marker_model if model.backend == "ollama" else "mock",
+        marker_model=settings.active_marker,
         marker_model_installed=model.marker_model_installed,
+        marker_shutdown_date=model.marker_shutdown_date,
     )
 
 

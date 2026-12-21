@@ -26,6 +26,8 @@ type Board = {
   inbox: number;
   unplaced: number;
   local: boolean;
+  cloud_model?: string | null;
+  policy_changed?: boolean;
   watching: boolean;
   printer: boolean;
   threshold: number;
@@ -78,6 +80,11 @@ export function StackBoard({ examId }: { examId: number }) {
         </div>
         <div className="stack-mode">{t("stack.modes." + board.mode)}</div>
       </div>
+      {board.policy_changed && (
+        <p role="status" className="notice notice-warning">
+          {t("stack.changed")}
+        </p>
+      )}
       <div className="stack-stats">
         {(["received", "processing", "review", "ready", "printed"] as const).map((k) => (
           <div key={k} className={k === "review" && c.review ? "stack-alert" : ""}>
@@ -105,6 +112,9 @@ export function StackBoard({ examId }: { examId: number }) {
         <details className="stack-controls">
           <summary>{t("stack.configure")}</summary>
           <p>{t("stack.policy", { threshold: Math.round(board.threshold * 100) })}</p>
+          {board.cloud_model && (
+            <p className="notice">{t("ai.cloudHelp", { model: board.cloud_model })}</p>
+          )}
           {!board.local && <p className="notice">{t("stack.demo")}</p>}
           <div className="stack-form">
             <label>
@@ -133,7 +143,7 @@ export function StackBoard({ examId }: { examId: number }) {
             </label>
             <button
               type="button"
-              disabled={busy || board.mode === selected}
+              disabled={busy || (!board.policy_changed && board.mode === selected)}
               onClick={() => void run(false)}
             >
               {selected === "review" ? t("stack.stop") : t("stack.approve")}

@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -19,6 +19,7 @@ class Settings(BaseSettings):
         env_file=REPO_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     env: Literal["development", "production", "test"] = "development"
@@ -33,13 +34,17 @@ class Settings(BaseSettings):
     # Built frontend (``npm run build`` output). Served by the backend when it exists.
     frontend_dist: Path = REPO_ROOT / "frontend" / "dist"
 
-    # The only host the application may contact over the network (local model server).
+    # School model server for identity, transcription and optional local marking.
     model_base_url: str = "http://127.0.0.1:11434"
     # Refuse to start with a public model host unless explicitly allowed (D-040).
     allow_public_model_host: bool = False
 
     # AI backend: "mock" (deterministic, no model server) or "ollama".
     ai_backend: Literal["mock", "ollama"] = "mock"
+    # Selecting openai explicitly allows answer crops and the question rubric to leave school.
+    marking_provider: Literal["ollama", "openai"] = "ollama"
+    openai_model: str = Field(default="gpt-6-luna", pattern=r"^gpt-[A-Za-z0-9._-]{1,70}$")
+    openai_api_key: SecretStr = Field(default=SecretStr(""), exclude=True, repr=False)
     # Instruct variants: the plain qwen3-vl tags are "thinking" models (D-046). 4B chosen for a
     # laptop-class machine by the evaluation (D-048).
     reader_model: str = "qwen3-vl:4b-instruct"
@@ -111,6 +116,21 @@ class Settings(BaseSettings):
     # Page images: resolution and JPEG quality (D-031).
     page_dpi: int = Field(default=200, ge=100, le=400)
     page_jpeg_quality: int = Field(default=90, ge=50, le=100)
+
+    @property
+    def cloud_marking(self) -> bool:
+        return self.ai_backend == "ollama" and self.marking_provider == "openai"
+
+    @property
+    def openai_key_valid(self) -> bool:
+        key = self.openai_api_key.get_secret_value()
+        return bool(key and key.isascii() and key.isprintable() and " " not in key)
+
+    @property
+    def active_marker(self) -> str:
+        if self.ai_backend == "mock":
+            return "mock"
+        return self.openai_model if self.cloud_marking else self.marker_model
 
     @property
     def upload_dir(self) -> Path:

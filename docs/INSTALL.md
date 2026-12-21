@@ -2,7 +2,8 @@
 
 This guide is for the person setting up Margin in a school: one computer (the "school box")
 runs Margin and the AI model, and teachers use it from their browsers over the school network.
-Student data never leaves this computer.
+This guide sets up local marking. [Optional OpenAI marking](LUNA.md) sends cropped work
+and the question rubric to an external service and requires school approval.
 
 For the copier inbox and direct printing, follow [Windows school setup](WINDOWS_SCHOOL_SETUP.md) after installation. Windows is the primary school target.
 

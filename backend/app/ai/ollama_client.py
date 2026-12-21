@@ -1,7 +1,6 @@
 """Minimal client for the local Ollama HTTP API, standard library only (D-038).
 
-This is the only module in the application that opens network connections (a test enforces
-it), and it only talks to the configured model host.
+Only talks to the configured school model host. Never receives OpenAI credentials.
 """
 
 import base64

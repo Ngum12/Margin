@@ -164,6 +164,44 @@ describe("check pages before AI marking (owner, 2026-10-15)", () => {
   });
 });
 
+it("shows cloud disclosure and model access failure separately from the local reader", async () => {
+  const api = setup(pageCheck());
+  api.on("GET /api/exams/7/ai-status", [
+    200,
+    {
+      ...AI_STATUS,
+      system: {
+        ...AI_STATUS.system,
+        ai_backend: "openai",
+        marker_model: "gpt-6-luna",
+        marker_model_installed: false,
+      },
+    },
+  ]);
+  renderApp("/exams/7/queue");
+  expect(await screen.findByText(/OpenAI · gpt-6-luna marks cropped/)).toBeInTheDocument();
+  expect(screen.getByText(/Cannot verify access to gpt-6-luna/)).toBeInTheDocument();
+  expect(screen.queryByText(en.ai.modelServerDown)).not.toBeInTheDocument();
+});
+
+it("shows the provider shutdown date while marking is still available", async () => {
+  const api = setup(pageCheck());
+  api.on("GET /api/exams/7/ai-status", [
+    200,
+    {
+      ...AI_STATUS,
+      system: {
+        ...AI_STATUS.system,
+        ai_backend: "openai",
+        marker_model: "gpt-6-luna",
+        marker_shutdown_date: "2032-01-01",
+      },
+    },
+  ]);
+  renderApp("/exams/7/queue");
+  expect(await screen.findByText(/gpt-6-luna to shut down on 2032-01-01/)).toBeInTheDocument();
+});
+
 describe("live AI progress (owner, 2026-10-15)", () => {
   it("shows the bar, the current step, the time left and the page being read", async () => {
     setup(

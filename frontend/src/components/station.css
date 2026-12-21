@@ -94,3 +94,12 @@
   font-variant-numeric: tabular-nums;
   color: #dcf1ac;
 }
+.station p.notice-warning {
+  color: #14342e;
+  background: #ffdd88;
+  overflow-wrap: anywhere;
+}
+.station-facts span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

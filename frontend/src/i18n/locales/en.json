@@ -506,6 +506,11 @@
     "held": "Request saved. This page stays here for teacher confirmation."
   },
   "ai": {
+    "cloudUnavailable": "Cannot verify access to {{model}}. Ask the administrator to check the connection, API key and model ID. Retry failed jobs after access is restored.",
+    "cloudCheck": "Check reader and OpenAI · {{model}}",
+    "cloudReady": "OpenAI · {{model}} accessible",
+    "retirement": "OpenAI has scheduled {{model}} to shut down on {{date}}. Ask the administrator to test a replacement before then.",
+    "cloudHelp": "OpenAI · {{model}} marks cropped answer boxes using the question, reference figures and approved guide. Identity checks and page transcription run locally. Unverified crops need review.",
     "title": "AI marking",
     "help": "The local model reads answers and proposes marks with evidence. Check held scripts in Paper stack.",
     "start": "Start AI marking",
@@ -710,6 +715,7 @@
     "installed": "installed",
     "missing": "not installed",
     "evidence": {
+      "image": "evidence from answer images",
       "quote": "evidence as quotes",
       "lines": "evidence as line numbers"
     },
@@ -1296,6 +1302,7 @@
     "verifyMaster": "Assign scan {{page}} from batch #{{batch}} to {{student}} for {{exam}} and re-mark if needed?"
   },
   "stack": {
+    "changed": "The marking model changed. Automatic confirmation is paused. Check the new model and approve the return method again for future scripts.",
     "title": "Paper stack",
     "scanner": "Scan inbox enabled",
     "upload": "PDF upload",

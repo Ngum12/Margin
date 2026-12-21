@@ -1,8 +1,8 @@
-"""Non-negotiable: the application only ever connects to the configured model host.
+"""Local-mode traffic stays on the school model host. Cloud traffic has a dedicated test.
 
 - Dynamic: run the whole pipeline with the Ollama implementations against a fake model server and
   record every outbound connection made in this process; anything but the model host fails.
-- Static: only app/ai/ollama_client.py may import networking modules.
+- Static: only explicitly approved clients may import networking modules.
 - Start-up: a public model host is refused unless explicitly allowed.
 """
 
@@ -128,7 +128,7 @@ def test_guard_sees_a_connection_to_another_host(connections: list[tuple[str, in
     assert ("192.0.2.1", 80) in connections
 
 
-def test_only_the_ollama_client_imports_networking_modules() -> None:
+def test_only_approved_clients_import_networking_modules() -> None:
     offenders = []
     for path in APP_DIR.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -143,6 +143,7 @@ def test_only_the_ollama_client_imports_networking_modules() -> None:
                     offenders.append((path.relative_to(APP_DIR).as_posix(), name))
     allowed = {
         ("ai/ollama_client.py", "http.client"),
+        ("ai/openai_client.py", "http.client"),
         ("worker/runner.py", "socket"),
         ("services/ipp.py", "http.client"),
     }

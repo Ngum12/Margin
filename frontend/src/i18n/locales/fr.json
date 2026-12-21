@@ -506,6 +506,11 @@
     "held": "Demande enregistrée. Cette page attend votre confirmation."
   },
   "ai": {
+    "cloudUnavailable": "Impossible de vérifier l’accès à {{model}}. Demandez à l’administration de vérifier la connexion, la clé API et le modèle. Relancez les tâches en échec une fois l’accès rétabli.",
+    "cloudCheck": "Vérifier le lecteur et OpenAI · {{model}}",
+    "cloudReady": "OpenAI · {{model}} accessible",
+    "retirement": "OpenAI prévoit l’arrêt de {{model}} le {{date}}. Demandez à l’administration de tester un autre modèle avant cette date.",
+    "cloudHelp": "OpenAI · {{model}} corrige les zones de réponse recadrées à partir de la question, des figures et du barème approuvé. L’identification et la transcription restent locales. Vérifiez les zones non reconnues.",
     "title": "Correction par l'IA",
     "help": "Le modèle local lit les réponses et propose des notes justifiées. Vérifiez les copies signalées dans Pile de copies.",
     "start": "Lancer la correction par l'IA",
@@ -710,6 +715,7 @@
     "installed": "installé",
     "missing": "non installé",
     "evidence": {
+      "image": "justificatifs tirés des images des réponses",
       "quote": "preuves citées",
       "lines": "preuves par numéros de ligne"
     },
@@ -1296,6 +1302,7 @@
     "verifyMaster": "Associer le scan {{page}} du lot n° {{batch}} à {{student}} pour {{exam}} et recorriger si nécessaire ?"
   },
   "stack": {
+    "changed": "Le modèle a changé. La confirmation automatique est suspendue. Vérifiez le nouveau modèle puis approuvez à nouveau le mode de restitution pour les prochaines copies.",
     "title": "Pile de copies",
     "scanner": "Réception activée",
     "upload": "Dépôt PDF",

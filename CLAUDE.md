@@ -11,9 +11,9 @@ acceptance remain installation checks (see docs/BLUEPRINT_AUDIT.md). Document im
 supports PDF/DOCX/images/text, with legacy binary DOC conversion still unavailable.
 Continue the approved build order without requesting approval between items.
 Run `python scripts/check.py` in full, read its output and commit after each item.
-Keep EN/FR, school-local AI/storage and teacher confirmation mandatory. Optional
+Keep EN/FR, school-local storage and teacher control. See D-081 for opt-in cloud marking. Optional
 home student access means encrypted delivery of only the signed-in student's
-released records from the school box, never external AI or third-party storage.
+released records from the school box, no external AI requests from student routes or third-party student portal storage.
 
 ## Commit and test-failure rules (permanent, set by the owner)
 - **Never commit until `python scripts/check.py` has passed in full and its output has been read.** Run the suite as its own step, read the summary, then commit in a separate step. Never chain a commit after a test command whose result has not been checked.
@@ -27,7 +27,7 @@ released records from the school box, never external AI or third-party storage.
 - Commit both lockfiles (`backend/uv.lock`, `frontend/package-lock.json`).
 
 ## Non-negotiables (breaking any is a critical bug)
-- **Data stays in the school.** Outbound connections are restricted to the school printer (IPP) and configured model server (`MARGIN_MODEL_BASE_URL`, default local Ollama). No telemetry, analytics, external fonts, CDNs or third-party scripts; all assets bundled locally. A test must fail on any other outbound connection (Phase 3).
+- **Local by default.** Outbound connections are restricted to the school printer (IPP), configured school reader and marker, and the opt-in HTTPS OpenAI adapter for cropped answers and model metadata (D-081). No telemetry, analytics, external fonts, CDNs or third-party scripts; all assets bundled locally. A test must fail on any other outbound connection (Phase 3).
 - **QR tokens contain no personal data.** Named sheets and local register/spare-name recognition are approved; names are excluded from grading inputs, logs and training exports. Training exports contain consented, small-group-suppressed aggregate statistics only.
 - **Auth:** Argon2 passwords, httpOnly secure session cookies, CSRF on unsafe methods, roles `admin`/`head_of_department`/`teacher`, plus separate student accounts; server-side class/subject/own-record scopes apply.
 - **Files:** uploads and images stored outside served directories (`MARGIN_DATA_DIR`), served only through authenticated endpoints; validate type and size; PDFs are untrusted input.
@@ -57,7 +57,7 @@ Browser (React/TS, Vite build) --> FastAPI app (backend/app) --> SQLite (WAL) vi
 - **Marks:** stored as integer half marks (`app/marks.py`, D-018); the API and UI use whole marks.
 - **Schema changes:** edit models, run `cd backend && uv run alembic revision --autogenerate -m "..."`, review the file (delete the duplicate enum CHECK constraints Alembic emits), and keep `tests/test_migrations.py` passing.
 - **Scans (Phase 2):** cover sheets carry `MA1-<token>-<check>` QR codes, never ids (`app/sheets/`). Uploads are streamed raw (`application/pdf`), stored unchanged with SHA-256 (`uploads/<id>/original.pdf`), and rendered by a child process with a timeout (`app/pdf/render_worker.py`, `runner.py`; never import PDFium in the web process). `app/services/splitting.py` is the pure placement logic: never assign by guess; anything uncertain goes to the tray with a reason (`UnassignedReason`, translated under `scans.reason.*`). Processing is idempotent and resumed on start-up (`upload_processor.py`) until Phase 3 moves it to the job table.
-- **AI pipeline (Phase 3):** long work runs only in the worker (`python -m app.worker`, `app/worker/`) from the `job` table (`app/services/jobs.py`); handlers must stay idempotent. Models sit behind `Reader`/`Marker` (`app/ai/types.py`); pick with `MARGIN_AI_BACKEND=mock|ollama`. Prompts are versioned files (`app/ai/prompts/`). Model output is validated strictly (`app/ai/validation.py`); after retries the script is flagged for manual marking, never guessed. Only approved local model and printer clients may open network connections (tests enforce the boundary). Measure any model or prompt change with `uv run python -m app.cli evaluate --data <folder> --backend ollama --report r.json`.
+- **AI pipeline (Phase 3):** long work runs only in the worker (`python -m app.worker`, `app/worker/`) from the `job` table (`app/services/jobs.py`); handlers must stay idempotent. Models sit behind `Reader`/`Marker` (`app/ai/types.py`); pick with `MARGIN_AI_BACKEND=mock|ollama`. Prompts are versioned files (`app/ai/prompts/`). Model output is validated strictly (`app/ai/validation.py`); after retries the script is flagged for manual marking, never guessed. Only approved model and printer clients may open network connections (tests enforce the boundary). Measure any model or prompt change with `uv run python -m app.cli evaluate --data <folder> --backend ollama --report r.json`.
 - **Deployment modes (D-052):** school box now; district hub and Margin-hosted cloud later, same code. Never assume the model server or the database is on the browser's machine; keep the model host configurable.
 - **When to evaluate (owner, 2026-10-15):** no more evaluations on the synthetic set until real handwritten scripts exist. Re-evaluate only when the prompt or the model changes, always overnight, with only the design in use and cached transcriptions.
 - **Evaluation reports** must give, per subject: exact agreement, agreement within 1 mark, mean absolute difference, and over- versus under-marking counts (owner, 2026-10-15).

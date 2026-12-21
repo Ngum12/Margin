@@ -20,7 +20,7 @@ from typing import Any
 
 from app.ai.eval_cache import EvalCache
 from app.ai.evaluation import SubjectReport, evaluate, find_scripts
-from app.ai.factory import build_marker, build_reader, ollama_client
+from app.ai.factory import build_reader, build_text_marker, ollama_client
 from app.ai.marking_evaluation import (
     MarkingSummary,
     evaluate_marking,
@@ -415,7 +415,7 @@ def run(args: argparse.Namespace) -> int:
                 cache_prefix=read_prefix,
             )
         for index, mode in enumerate(modes):
-            marker = build_marker(model_settings.model_copy(update={"marker_evidence": mode}))
+            marker = build_text_marker(model_settings.model_copy(update={"marker_evidence": mode}))
             mark_prefix = (
                 f"{model}|{marker.model.version}|{marker.prompt_version}|{_call_settings(settings)}"
             )
@@ -469,7 +469,7 @@ def run(args: argparse.Namespace) -> int:
         ]
         for model in [m.strip() for m in args.marking_only_models.split(",") if m.strip()]:
             for mode in modes:
-                marker = build_marker(
+                marker = build_text_marker(
                     settings.model_copy(update={"marker_model": model, "marker_evidence": mode})
                 )
                 prefix = (

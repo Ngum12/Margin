@@ -44,7 +44,7 @@ from app.redpen.layout import (
     question_starts,
 )
 from app.redpen.printed import PrintedAnswer, printed_layout
-from app.services import transcripts
+from app.services import transcripts, vision
 from app.services.decisions import current_decisions, exam_questions
 from app.services.results import QuestionResult
 from app.services.scoring import score_question
@@ -216,7 +216,7 @@ def script_red_pen(
                         d = decisions.get((script.id, m.point_id))
                         if (
                             not d
-                            or d.prompt_version != "visual-box-v1"
+                            or d.prompt_version not in vision.IMAGE_VERSIONS
                             or d.evidence_refs
                             or d.proposed_half_marks != d.final_half_marks
                             or (d.confidence or 0) < 0.95

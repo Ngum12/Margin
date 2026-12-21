@@ -785,3 +785,25 @@ A checked, eligible candidate number is the primary identity on a photocopied pa
 An unreadable name no longer blocks that match. A name indicating a different registered
 student, an invalid number or a manual recovery still requires review. Individually issued
 pages remain necessary for automatic confirmation and virtual pen placement.
+
+## D-081 · 2026-12-21 · Replaceable cloud marker for issued questions
+
+The owner selected GPT-6 Luna as the primary cloud marker. Existing local and mock installs
+remain offline by default. This is a specific exception to the local-only model rule.
+The worker can send rubric-bound crops to the fixed OpenAI Responses endpoint. The web
+server can check the selected model's metadata. Identity, roster, reader, CLI evaluation,
+scheme import and demo do not use the OpenAI adapter. See [Luna setup](LUNA.md).
+
+Persist the requested ID and the model returned by the API. Reject changes between
+readings, invalid evidence categories, refusals, redirection and incomplete output.
+Keep separate AI runs when replacing a marker. A fresh cloud model needs new approval
+for automatic confirmation. The teacher can keep using local marking without any API key.
+
+The first simulated outage test exposed a deprecated SQLAlchemy Result.tuples() call.
+Use direct row unpacking on the pinned SQLAlchemy version. Warnings remain errors.
+The regression covers a metadata warning, a mid-script 404, same-model resume,
+replacement from the first question, and preservation of earlier mark proposals.
+
+The first full run also reported a duplicate progress event on the second question.
+A local marker can wrap its progress callback during a call. Reset that callback between
+questions and at the end of a job. The existing progress test checks the exact sequence.
