@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.ai.validation import evidence_is_quoted
@@ -34,17 +34,18 @@ from app.db.models import (
 )
 from app.db.models.hardware import PenRun
 from app.errors import ConflictError
-from app.services import audit, jobs, transcripts, vision
+from app.services import audit, jobs, transcripts, verification, vision
 from app.services.access import get_visible_exam, visible_exams
 from app.services.ai_marking import mark_key, transcribe_key
 from app.services.answer_sheets import readiness
 from app.services.decisions import current_decisions
+from app.services.pen_position import POSITION_VERSION
 from app.services.provenance import test_model_scripts
 from app.services.roster import eligible_student
 from app.services.scoring import score_question
 
 LOG = logging.getLogger(__name__)
-CUTOFF = 0.95
+CUTOFF = verification.CUTOFF
 Decisions = dict[tuple[int, int], MarkDecision]
 
 
@@ -73,6 +74,8 @@ def configure(db: Session, user: User, exam_id: int, mode: str, settings: Settin
             "since": utcnow().isoformat(),
             "threshold": CUTOFF,
             "cloud_model": settings.openai_model if settings.cloud_marking else None,
+            "direct_named": vision.direct_named(settings, exam),
+            "verification": vision.CLOUD_VERSION if settings.cloud_marking else None,
         }
     )
     audit.record(
@@ -106,6 +109,87 @@ def _operator(db: Session, exam: Exam, script: Script) -> User | None:
     return actor
 
 
+def verified(d: MarkDecision, *, extra: bool = False, spatial: bool = False) -> bool:
+    trace = d.verification or {}
+    checks = trace.get("checks", [])
+    focused = spatial and verification.corroborated(trace)
+    return bool(
+        d.prompt_version == vision.CLOUD_VERSION
+        and trace.get("status") == "verified"
+        and d.proposed_half_marks is not None
+        and d.error_category is not None
+        and d.error_category != ErrorCategory.TRANSCRIPTION_UNCERTAIN
+        and CUTOFF <= (d.confidence or 0) <= 1
+        and d.evidence.strip()
+        and d.model_name
+        and d.model_version
+        and d.model_version.startswith("openai:")
+        and (len(checks) in (2, 3) or focused)
+        and (
+            not spatial
+            or (
+                trace.get("visual_audit") is True
+                and trace.get("risk") == "clear"
+                and (len(checks) == 3 or focused)
+            )
+        )
+        and (len(checks) == 3 or not (extra or d.error_category == ErrorCategory.OMITTED))
+        and all(
+            c["marks"] is not None
+            and c["marks"] * 2 == d.proposed_half_marks
+            and (CUTOFF <= c["confidence"] <= 1 or focused)
+            and c["category"] != "transcription_uncertain"
+            for c in checks
+        )
+        and sum(c["category"] == d.error_category for c in checks) >= 2
+    )
+
+
+def _carry_verified(db: Session, exam: Exam, script: Script, rows: Decisions) -> None:
+    """Only prepare clear, independent points. No confirmation, output or release."""
+    saved = []
+    for q in exam.questions:
+        if (
+            q.groups
+            or "[?]" in q.prompt_text
+            or any((p.rules or {}).get("depends_on") or "[?]" in p.description for p in q.points)
+        ):
+            continue
+        scores = {
+            p.id: d.proposed_half_marks for p in q.points if (d := rows.get((script.id, p.id)))
+        }
+        total = score_question(q, scores)
+        if total is None or total != sum(v or 0 for v in scores.values()):
+            continue
+        for p in q.points:
+            d = rows.get((script.id, p.id))
+            if (
+                d
+                and verified(
+                    d, extra=total == 0, spatial=q.answer_space == "drawing" or bool(q.figure_path)
+                )
+                and not (p.rules or {}).get("teacher_only")
+                and not d.decided_at
+                and d.final_half_marks is None
+                and not d.final_category
+                and (d.error_category == ErrorCategory.CORRECT)
+                == (d.proposed_half_marks == p.half_marks)
+            ):
+                d.final_half_marks = d.proposed_half_marks
+                d.final_category = d.error_category
+                d.decided_at = utcnow()
+                saved.append(p.id)
+    if saved:
+        audit.record(
+            db,
+            actor=None,
+            entity_type="script",
+            entity_id=script.id,
+            action="stack_verified_points",
+            new_value={"points": saved, "policy": exam.stack_policy},
+        )
+
+
 def concern(exam: Exam, script: Script, rows: Decisions) -> tuple[str, str] | None:
     """The same reasons drive the live board and the worker."""
     if script.manual_reason:
@@ -120,11 +204,19 @@ def concern(exam: Exam, script: Script, rows: Decisions) -> tuple[str, str] | No
             d = rows.get((script.id, point.id))
             if (point.rules or {}).get("teacher_only"):
                 return "teacher", q.label
+            if (
+                d
+                and d.prompt_version in vision.CLOUD_VERSIONS
+                and not verified(d, spatial=q.answer_space == "drawing" or bool(q.figure_path))
+            ):
+                return "uncertain", q.label
             if not d or d.proposed_half_marks is None or d.error_category is None:
                 return ("visual" if vision.needs_image(q) else "missing"), q.label
             scores[point.id] = d.proposed_half_marks
         total = score_question(q, scores)
-        if total is None or total == 0:
+        if total is None or (
+            total == 0 and not all(verified(rows[script.id, p.id], extra=True) for p in q.points)
+        ):
             return "zero", q.label
         if total != sum(v or 0 for v in scores.values()):
             return "rules", q.label
@@ -135,8 +227,8 @@ def concern(exam: Exam, script: Script, rows: Decisions) -> tuple[str, str] | No
             if (
                 d.confidence is None
                 or not CUTOFF <= d.confidence <= 1
-                or d.error_category
-                in (ErrorCategory.TRANSCRIPTION_UNCERTAIN, ErrorCategory.OMITTED)
+                or d.error_category == ErrorCategory.TRANSCRIPTION_UNCERTAIN
+                or (d.error_category == ErrorCategory.OMITTED and not verified(d, extra=True))
             ):
                 return "uncertain", q.label
             if (
@@ -150,14 +242,16 @@ def concern(exam: Exam, script: Script, rows: Decisions) -> tuple[str, str] | No
                 )
             ):
                 return "evidence", q.label
-            if d.prompt_version != vision.CLOUD_VERSION and vision.needs_image(q) != (
+            if d.prompt_version not in vision.CLOUD_VERSIONS and vision.needs_image(q) != (
                 d.prompt_version == vision.VERSION
             ):
                 return "visual", q.label
     return None
 
 
-def grounded(db: Session, exam: Exam, script: Script, rows: Decisions) -> bool:
+def grounded(
+    db: Session, exam: Exam, script: Script, rows: Decisions, *, direct: bool = False
+) -> bool:
     if (
         script.status != ScriptStatus.AI_MARKED
         or script.reviewed_at
@@ -196,6 +290,9 @@ def grounded(db: Session, exam: Exam, script: Script, rows: Decisions) -> bool:
         ):
             return False
         read = transcripts.current(transcripts.page_versions(db, page.id))
+        if direct and not read:
+            seen.add(sheet.page_number)
+            continue
         if (
             not read
             or read.source != TranscriptionSource.MODEL
@@ -211,7 +308,9 @@ def grounded(db: Session, exam: Exam, script: Script, rows: Decisions) -> bool:
         if not mapping.get(q.id):
             return False
         for point in q.points:
-            d = rows[script.id, point.id]
+            d = rows.get((script.id, point.id))
+            if not d:
+                continue  # Missing proposals can never pass concern or be auto-filled.
             if d.prompt_version in vision.IMAGE_VERSIONS:
                 continue
             cited = []
@@ -278,7 +377,21 @@ def finish(db: Session, exam: Exam, script: Script, settings: Settings) -> None:
     ):
         return
     rows = current_decisions(db, [script.id])
-    if concern(exam, script, rows) or not grounded(db, exam, script, rows):
+    if settings.cloud_marking and (
+        (exam.stack_policy or {}).get("verification") != vision.CLOUD_VERSION
+        or (exam.stack_policy or {}).get("direct_named") != vision.direct_named(settings, exam)
+        or any(
+            d.prompt_version != vision.CLOUD_VERSION or d.model_name != settings.openai_model
+            for d in rows.values()
+        )
+        or len({d.model_version for d in rows.values()}) != 1
+    ):
+        return
+    if not grounded(db, exam, script, rows, direct=vision.direct_named(settings, exam)):
+        return
+    if concern(exam, script, rows):
+        if settings.cloud_marking and not script.manual_reason:
+            _carry_verified(db, exam, script, rows)
         return
     now = utcnow()
     for q in exam.questions:
@@ -372,7 +485,48 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
     exam = get_visible_exam(db, user, exam_id)
     scripts = list(db.scalars(select(Script).where(Script.exam_id == exam.id).order_by(Script.id)))
     failed = {j.payload.get("script_id") for j in _failed(db, exam.id)}
-    rows = current_decisions(db, [s.id for s in scripts if s.status == ScriptStatus.AI_MARKED])
+    rows = current_decisions(
+        db,
+        [
+            s.id
+            for s in scripts
+            if s.status in (ScriptStatus.AI_MARKED, ScriptStatus.IN_REVIEW, ScriptStatus.CONFIRMED)
+            or s.manual_reason
+        ],
+    )
+    checks = {"verified": 0, "rechecked": 0, "pending": 0}
+    attention = []
+    for s in scripts:
+        if not (
+            s.status in (ScriptStatus.AI_MARKED, ScriptStatus.IN_REVIEW, ScriptStatus.CONFIRMED)
+            or s.manual_reason
+        ):
+            continue
+        for question in exam.questions:
+            for point in question.points:
+                row = rows.get((s.id, point.id))
+                if not row or row.prompt_version != vision.CLOUD_VERSION or not row.verification:
+                    continue
+                checks["rechecked"] += int(len(row.verification.get("checks", [])) >= 3)
+                if verified(
+                    row, spatial=question.answer_space == "drawing" or bool(question.figure_path)
+                ):
+                    checks["verified"] += 1
+                elif s.status != ScriptStatus.CONFIRMED and (
+                    row.final_half_marks is None or row.final_category is None
+                ):
+                    checks["pending"] += 1
+                    attention.append(
+                        {
+                            "id": s.id,
+                            "code": s.student.code,
+                            "question": question.id,
+                            "label": question.label,
+                            "point": point.id,
+                            "position": point.position,
+                            "reason": row.verification.get("status", "unreadable"),
+                        }
+                    )
     counts = {
         "received": len(scripts),
         "processing": 0,
@@ -401,6 +555,12 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
             sid: (stamp, problem)
             for sid, stamp, problem in db.execute(
                 select(PenRun.script_id, PenRun.confirmed_at, PenRun.reason)
+                .where(
+                    or_(
+                        PenRun.reason != "",
+                        PenRun.plan["positioning"].as_integer() == POSITION_VERSION,
+                    )
+                )
                 .join(Script)
                 .where(Script.exam_id == exam.id)
             )
@@ -489,6 +649,10 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
     )
     hardware = db.scalar(select(Hardware).where(Hardware.school_id == user.school_id))
     return {
+        "direct_named": vision.direct_named(settings, exam),
+        "parallel_questions": settings.openai_parallel_questions if settings.cloud_marking else 1,
+        "verification": checks,
+        "attention": attention,
         "pen": pen,
         "counts": counts,
         "flags": flags,
@@ -499,8 +663,18 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
         "cloud_model": settings.openai_model if settings.cloud_marking else None,
         "policy_changed": bool(
             exam.stack_policy
-            and exam.stack_policy.get("cloud_model")
-            != (settings.openai_model if settings.cloud_marking else None)
+            and (
+                exam.stack_policy.get("cloud_model")
+                != (settings.openai_model if settings.cloud_marking else None)
+                or (
+                    settings.cloud_marking
+                    and (
+                        exam.stack_policy.get("verification") != vision.CLOUD_VERSION
+                        or exam.stack_policy.get("direct_named")
+                        != vision.direct_named(settings, exam)
+                    )
+                )
+            )
         ),
         "printer": bool(hardware and hardware.printer_uri),
         "watching": bool(hardware and hardware.inbox_enabled),

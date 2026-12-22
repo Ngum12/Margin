@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     # Selecting openai explicitly allows answer crops and the question rubric to leave school.
     marking_provider: Literal["ollama", "openai"] = "ollama"
     openai_model: str = Field(default="gpt-6-luna", pattern=r"^gpt-[A-Za-z0-9._-]{1,70}$")
+    openai_direct_named: bool = False
+    openai_parallel_questions: int = Field(default=4, ge=1, le=8)
     openai_api_key: SecretStr = Field(default=SecretStr(""), exclude=True, repr=False)
     # Instruct variants: the plain qwen3-vl tags are "thinking" models (D-046). 4B chosen for a
     # laptop-class machine by the evaluation (D-048).

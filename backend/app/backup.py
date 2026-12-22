@@ -99,6 +99,11 @@ def backup(settings: Settings, out: Path | None = None) -> Path:
 
 
 def _safe_name(info: zipfile.ZipInfo) -> str:
+    # zipfile normalises names as it reads them: "\" becomes "/" on Windows and a name
+    # ends at its first null byte. Judge the name exactly as stored in the archive.
+    raw = info.orig_filename
+    if "\\" in raw or "\x00" in raw or raw != info.filename:
+        raise ValueError(f"Unsafe path in backup: {raw!r}")
     name = info.filename.rstrip("/")
     path = PurePosixPath(name)
     if (

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -62,6 +63,15 @@ def worker_command(pdf_path: Path, output_dir: Path, settings: Settings) -> list
     ]
 
 
+def render_environment() -> dict[str, str]:
+    """Image and PDF decoders do not need model credentials."""
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if k.upper() not in {"MARGIN_OPENAI_API_KEY", "OPENAI_API_KEY"}
+    }
+
+
 def render_pdf(pdf_path: Path, output_dir: Path, settings: Settings) -> RenderResult:
     """Render into a fresh ``output_dir``. Raises RenderError; never lets the child crash us."""
     if output_dir.exists():
@@ -73,6 +83,7 @@ def render_pdf(pdf_path: Path, output_dir: Path, settings: Settings) -> RenderRe
         completed = subprocess.run(  # noqa: S603 - fixed command, no shell
             command,
             cwd=BACKEND_DIR,
+            env=render_environment(),
             capture_output=True,
             timeout=settings.render_timeout_seconds,
             check=False,

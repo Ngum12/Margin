@@ -5,8 +5,7 @@ Use a new practice exam and copies for the first run. Keep the originals and an 
 ## Choose a marker
 
 The instructions below use local models. For cloud marking, follow the [Luna setup and
-switching guide](LUNA.md). Keep the local reader running. The same approval and review
-workflow applies, with two image assessments per question using the cloud model.
+switching guide](LUNA.md). The direct named-paper option skips local transcription. Cloud checks use two or three visual assessments per eligible question. The zero-score rule in the local table below applies to local models.
 
 ## Set up once for the school
 
@@ -29,7 +28,9 @@ Open **Scans → Paper stack → Set up marking and return** on an approved live
 
 The dashboard displays the queue on Scans and Marking. Watch a script, pause, replay or choose a page to see its final marks. A replay reads the existing plan. Processing continues independently of the animation. A simulated script never increments the physical print counter. Student release remains separate.
 
-One tick represents one earned whole mark. A cross requires a distinct, matching row, strong evidence for a specific error, and clearance. When the exact error cannot be located the subtotal shows the lost marks. A diagram can receive a group of ticks. A multi-line answer earns only the marks in the confirmed scheme.
+For a named A4 paper with one registered box per question, each one-mark Luna criterion can point to a word, value, line end, connection or diagram label. Coordinates refer to the answer crop. The crop hash and both page codes protect against changed scans. Every reading must support the same decision and a nearby target. Margin checks for local ink and looks for pen clearance within 9.5 mm. An absent, uncertain or crowded detail receives a margin mark when space allows. A margin cross indicates lost credit without attributing the loss to a particular word. A held plan never sends a stroke to a device.
+
+This placement path covers single-box questions without a separate printed reference figure on that page. Multi-mark criteria, local transcription and unsupported layouts retain their existing grouping or review behaviour. A line break does not earn a tick. The virtual path is a simulation, and the ink mask can miss faint strokes or mistake printed lines for handwriting. Never use a successful simulation as evidence of calibrated hardware.
 
 The worker checks page ownership, order, active paper mapping, review status, totals and scan integrity. When template spacing differs, the fallback requires strong, distinct labels in order. Each complete pass contains pen-down polylines in A4 millimetres. The pen lifts between paths. The virtual service stores one current result per script in the school database. Access follows the existing teacher permissions. Reopening a script blocks the old result. A new confirmation triggers fresh planning.
 
@@ -50,7 +51,7 @@ A teacher can confirm a held script after review. Check the current print queue 
 
 ## What the marks mean
 
-The policy requires all points to have recorded evidence and model confidence of at least 0.95. It checks the issued pages, question mapping, source of the transcription, cited text, score consistency and teacher-only rules. The threshold is a model estimate, not an accuracy measurement. Both image readings use the same model and can agree on an error. Text checks cannot prove that the model transcribed handwriting correctly. A missing QR, large skew, an answer on the wrong page, a second method or a subtle drawing may need a teacher.
+The policy requires evidence and at least 0.95 confidence on qualifying checks. With the v5 cloud marker a clear, unanimous one-mark diagram credit with two readings at or above 0.95 and one from 0.85 to below 0.95 may be checked again. A fourth supported, clear reading at or above 0.95 is required to resolve that outlier. Review retains all four confidences. This rule never resolves a zero, conflicting mark or hidden feature. It checks the issued pages, question mapping, source of the transcription, cited text, score consistency and teacher-only rules. The threshold is a model estimate, not an accuracy measurement. Both image readings use the same model and can agree on an error. Text checks cannot prove that the model transcribed handwriting correctly. A missing QR, large skew, an answer on the wrong page, a second method or a subtle drawing may need a teacher.
 
 Review shows visual evidence and holds. Feedback combines the recorded deduction with a suggested practice step in English or French. Guidance is rule-based. Teacher comments take priority. Check sharing settings before distributing the scheme. Confirmed marks can appear on red-pen PDFs, feedback slips and school spreadsheets. Automatic decisions have a distinct audit record and are excluded from teacher-labelled training exports.
 

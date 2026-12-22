@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+  />
+  <title>Margin · Virtual F100C1 / Chemistry</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f4ee;
+      color: #183e35;
+      font:
+        16px/1.5 "Segoe UI",
+        system-ui,
+        sans-serif;
+    }
+    header,
+    main {
+      max-width: 1440px;
+      margin: auto;
+      padding: 18px 4vw;
+    }
+    header,
+    nav,
+    .controls,
+    section > div {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    header {
+      justify-content: space-between;
+      border-bottom: 1px solid #d3dbd2;
+    }
+    header strong {
+      font:
+        700 29px Georgia,
+        serif;
+      letter-spacing: -1px;
+    }
+    header strong:before {
+      content: "✓";
+      color: #bf263c;
+      margin-right: 8px;
+    }
+    button,
+    select,
+    a {
+      font: inherit;
+      border-radius: 8px;
+      padding: 8px 13px;
+      cursor: pointer;
+      background: #fffeff;
+      color: inherit;
+      border: 1px solid #c6d2cb;
+      text-decoration: none;
+    }
+    button:hover,
+    a:hover,
+    select:hover {
+      border-color: #166354;
+    }
+    button[aria-pressed="true"],
+    #play {
+      background: #154d40;
+      color: white;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(290px, 31%);
+      gap: 28px;
+    }
+    section {
+      min-width: 0;
+    }
+    section > div {
+      justify-content: space-between;
+      margin: 0 0 12px;
+    }
+    aside {
+      background: white;
+      border: 1px solid #d9ded9;
+      border-radius: 16px;
+      padding: 24px;
+      align-self: start;
+    }
+    h1 {
+      font:
+        normal 36px Georgia,
+        serif;
+      margin: 5px 0 12px;
+    }
+    small {
+      display: block;
+      font-size: 13px;
+      color: #536b62;
+    }
+    h2 {
+      font-size: 18px;
+      margin: 6px 0;
+    }
+    p {
+      margin: 9px 0 18px;
+    }
+    .tag {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      color: #42645a;
+    }
+    svg {
+      width: 100%;
+      display: block;
+      max-height: 68vh;
+      background: #dce3dc;
+      border-radius: 10px;
+    }
+    #pages {
+      margin: 14px 0;
+    }
+    .controls {
+      margin: 18px 0;
+    }
+    #marks {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin: 12px 0;
+    }
+    #marks button {
+      padding: 7px 4px;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    #marks button[aria-pressed="true"] {
+      background: #fff2ed;
+      border-color: #b02830;
+      color: #ac2634;
+    }
+    #criterion {
+      min-height: 94px;
+    }
+    footer {
+      border-top: 1px solid #d9ded9;
+      padding-top: 14px;
+    }
+    @media (max-width: 850px) {
+      main {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      aside {
+        padding: 16px;
+      }
+      #criterion {
+        min-height: 0;
+      }
+      header {
+        padding-block: 10px;
+      }
+      button,
+      select,
+      a {
+        padding: 7px 10px;
+      }
+      svg {
+        max-height: 55vh;
+      }
+      h1 {
+        font-size: 28px;
+      }
+    }
+  </style>
+  <header>
+    <strong>Margin</strong
+    ><span class="tag">Virtual F100C1 &nbsp; / &nbsp; Chemistry</span>
+    <nav id="papers" aria-label="Practice paper"></nav>
+  </header>
+  <main>
+    <section>
+      <div>
+        <b id="sheet"></b>
+        <nav>
+          <button id="zoom">Full page</button
+          ><button id="diagram">Jump to diagram</button>
+        </nav>
+      </div>
+      <svg
+        id="stage"
+        viewBox="0 0 210 297"
+        role="img"
+        aria-label="Practice scan with simulated pen strokes"
+      >
+        <image id="scan" width="210" height="297" preserveAspectRatio="none" />
+        <g
+          id="ink"
+          stroke="#c51630"
+          stroke-width=".62"
+          fill="none"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></g>
+        <circle
+          id="tip"
+          r="2.1"
+          fill="#fff6"
+          stroke="#be1434"
+          stroke-width=".5"
+          visibility="hidden"
+        />
+      </svg>
+      <div id="pages">
+        <nav id="pageNav" aria-label="Pages"></nav>
+        <a id="pdf" target="_blank" rel="noopener">Marked PDF</a>
+      </div>
+      <small
+        >Controlled replay · Synthetic answer scans, fixed scores and
+        hand-labelled test locations. These strokes were planned by Margin. Live
+        Luna may choose different locations.</small
+      >
+    </section>
+    <aside>
+      <span class="tag">Marking guide &nbsp; / &nbsp; 20 points</span>
+      <h1 id="title"></h1>
+      <div class="controls">
+        <button id="play">Pause</button><button id="again">Replay</button
+        ><select id="speed" aria-label="Replay speed">
+          <option value=".5">½×</option>
+          <option selected value="1">1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+        </select>
+      </div>
+      <h2 id="current"></h2>
+      <p id="criterion"></p>
+      <small id="status"></small>
+      <div id="marks"></div>
+      <footer>
+        <small
+          >Choose a point to inspect the final mark. A mark in the margin
+          records the decision when a precise location is missing or crowded.
+          The number beside each question is its subtotal.</small
+        >
+      </footer>
+    </aside>
+  </main>
+  <script type="application/json" id="bundle">
+    __PAYLOAD__
+  </script>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      { papers, guide } = JSON.parse($("bundle").textContent);
+    const svg = "http://www.w3.org/2000/svg";
+    let letter,
+      page,
+      steps = [],
+      points = [],
+      index = 0,
+      start = 0,
+      paused = false,
+      full = false,
+      lastTime = 0,
+      run = 0;
+    const press = (el, v) => el.setAttribute("aria-pressed", String(v));
+    function button(parent, text, action) {
+      const b = document.createElement("button");
+      b.textContent = text;
+      b.onclick = action;
+      $(parent).appendChild(b);
+      return b;
+    }
+    function selectPaper(id) {
+      letter = id;
+      points = [];
+      full = false;
+      const paper = papers[id];
+      $("title").textContent = "Paper " + id + " · " + paper.total;
+      $("pdf").href = "Marked-papers/Paper-" + id + ".pdf";
+      for (const b of $("papers").children) press(b, b.textContent === id);
+      $("marks").replaceChildren();
+      $("pageNav").replaceChildren();
+      paper.pages.forEach((pg, i) => {
+        button("pageNav", "Page " + (i + 1), () => {
+          full = true;
+          load(i, pg.items.length - 1, true);
+        });
+        pg.items.forEach((m, k) => {
+          if (!m.criterion) return;
+          const b = button(
+            "marks",
+            m.label + " " + (m.kind === "tick" ? "✓" : "×"),
+            () => {
+              full = false;
+              load(i, k, true);
+              if (window.innerWidth <= 850) $("sheet").scrollIntoView();
+            },
+          );
+          b.title = m.label + " · point " + m.criterion;
+          b.setAttribute("aria-label", b.title + " " + m.kind);
+          points.push({ m, b });
+        });
+      });
+      load(0, 0, false);
+    }
+    function load(n, which, inspect) {
+      const key = ++run;
+      page = n;
+      index = which;
+      start = 0;
+      lastTime = 0;
+      paused = inspect;
+      $("sheet").textContent =
+        "Paper " + letter + "   /   Page " + (n + 1) + " of 3";
+      [...$("pageNav").children].forEach((b, i) => press(b, i === n));
+      const pg = papers[letter].pages[n];
+      $("scan").setAttribute("href", "data:image/jpeg;base64," + pg.image);
+      $("ink").replaceChildren();
+      $("tip").setAttribute("visibility", "hidden");
+      steps = pg.items.map((m, i) => {
+        const path = document.createElementNS(svg, "path");
+        path.setAttribute(
+          "d",
+          m.lines
+            .map((l) => "M" + l.map((p) => p.join(" ")).join(" L"))
+            .join(" "),
+        );
+        $("ink").appendChild(path);
+        const length = path.getTotalLength();
+        path.style.strokeDasharray = length + " " + (length + 2);
+        path.style.strokeDashoffset =
+          i < index || inspect ? "0" : String(length + 1);
+        return { m, path, length };
+      });
+      focusMark();
+      if (inspect) start = 1;
+      $("play").textContent = paused ? "Play" : "Pause";
+      requestAnimationFrame((t) => draw(t, key));
+    }
+    function focusMark() {
+      const { m } = steps[index],
+        isPoint = !!m.criterion;
+      for (const x of points) press(x.b, x.m === m);
+      $("current").textContent = isPoint
+        ? m.label +
+          " · Point " +
+          m.criterion +
+          "   " +
+          (m.kind === "tick" ? "✓" : "×")
+        : (m.label || "Paper total") + " · " + m.text;
+      $("criterion").textContent = isPoint
+        ? guide[m.label][m.criterion - 1]
+        : m.label
+          ? "Confirmed subtotal for this question."
+          : "The total is shown on the first page of the script.";
+      $("status").textContent = isPoint
+        ? (m.placement === "detail" ? "Beside the evidence" : "In the margin") +
+          " · " +
+          (m.kind === "tick" ? "1 mark" : "0 marks")
+        : "Virtual F100C1";
+      const ys = steps
+        .filter((s) => s.m.label === m.label)
+        .flatMap((s) => s.m.lines.flat().map((p) => p[1]));
+      const height = Math.max(
+          m.label === "3(a)" ? 142 : 104,
+          Math.max(...ys) - Math.min(...ys) + 42,
+        ),
+        y = Math.max(0, Math.min(297 - height, Math.min(...ys) - 29));
+      $("stage").setAttribute(
+        "viewBox",
+        full ? "0 0 210 297" : "0 " + y + " 210 " + height,
+      );
+      $("zoom").textContent = full ? "Focus question" : "Full page";
+    }
+    function draw(t, key) {
+      if (key !== run) return;
+      const s = steps[index];
+      if (!paused) {
+        start +=
+          (Math.min(65, t - (lastTime || t)) * Number($("speed").value)) /
+          (s.m.criterion ? 1480 : 1770);
+        const f = Math.min(1, start * 1.95);
+        s.path.style.strokeDashoffset = String((1 - f) * s.length);
+        const p = s.path.getPointAtLength(f * s.length);
+        $("tip").setAttribute("cx", p.x);
+        $("tip").setAttribute("cy", p.y);
+        $("tip").setAttribute("visibility", f === 1 ? "hidden" : "visible");
+        if (start >= 1) {
+          if (index + 1 < steps.length) {
+            index++;
+            start = 0;
+            focusMark();
+          } else if (page < 2) {
+            load(page + 1, 0, false);
+            return;
+          } else {
+            paused = true;
+            $("play").textContent = "Restart";
+            $("status").textContent = "Paper " + letter + " complete";
+          }
+        }
+      }
+      lastTime = t;
+      requestAnimationFrame((time) => draw(time, key));
+    }
+    $("play").onclick = () => {
+      if ($("play").textContent === "Restart") {
+        load(0, 0, false);
+        return;
+      }
+      paused = !paused;
+      $("play").textContent = paused ? "Play" : "Pause";
+    };
+    $("again").onclick = () => load(0, 0, false);
+    $("diagram").onclick = () => {
+      full = false;
+      load(
+        1,
+        papers[letter].pages[1].items.findIndex((m) => m.label === "3(a)"),
+        false,
+      );
+    };
+    $("zoom").onclick = () => {
+      full = !full;
+      focusMark();
+    };
+    for (const id of Object.keys(papers))
+      button("papers", id, () => selectPaper(id));
+    selectPaper("C");
+  </script>
+</html>

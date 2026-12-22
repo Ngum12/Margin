@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./stack.css";
 type Point = [number, number];
-type Ink = { label: string; kind: string; text: string; lines: Point[][] };
+type Ink = {
+  criterion?: number;
+  placement?: string;
+  label: string;
+  kind: string;
+  text: string;
+  lines: Point[][];
+};
 type Sheet = { id: number; rotation: number; sha: string; items: Ink[] };
 export type Plan = { total: string; omitted: number; pages: Sheet[] };
 
@@ -31,6 +38,8 @@ export function PenPlayer({
   const canvas = useRef<HTMLCanvasElement>(null);
 
   const sheet = plan.pages[page];
+  const details = sheet?.items.filter((item) => item.placement === "detail").length ?? 0;
+  const margins = sheet?.items.filter((item) => item.placement === "margin").length ?? 0;
   useEffect(() => {
     const target = canvas.current;
     const ctx = target?.getContext("2d");
@@ -101,7 +110,9 @@ export function PenPlayer({
               from: pos,
               to,
               down: i > 0,
-              label: item.label || "Σ",
+              label: item.criterion
+                ? item.label + " · #" + String(item.criterion)
+                : item.label || "Σ",
               duration: i ? length * 42 : Math.min(550, 100 + length * 3),
             });
             pos = to;
@@ -248,6 +259,7 @@ export function PenPlayer({
             {t("stack.pen.finish")}
           </button>
         )}
+        {details + margins > 0 && <small>{t("stack.pen.positions", { details, margins })}</small>}
         {plan.omitted > 0 && <small>{t("stack.pen.omitted", { number: plan.omitted })}</small>}
       </div>
     </div>

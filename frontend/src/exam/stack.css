@@ -223,3 +223,74 @@
     flex-wrap: wrap;
   }
 }
+
+.luna-board {
+  margin: 14px 0;
+  padding: 16px;
+  background: #f1f7f3;
+  border: 1px solid #cfdfd6;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  color: #204b40;
+}
+.luna-board p,
+.luna-items {
+  margin: 10px 0 0;
+}
+.luna-limit {
+  display: inline-block;
+  font-size: 0.82rem;
+  margin-left: 10px;
+}
+.luna-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(222px, 100%), 1fr));
+  gap: 8px;
+  margin-top: 8px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 3px;
+}
+.luna-links a {
+  display: grid;
+  gap: 2px;
+  text-decoration: none;
+  padding: 10px 12px;
+  border: 1px solid #d7c592;
+  background: #fffaf0;
+  border-radius: 8px;
+  color: #744212;
+}
+.luna-links a:hover {
+  border-color: #744212;
+  text-decoration: underline;
+}
+.luna-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  font-size: 0.88rem;
+  margin: 8px 0;
+}
+.luna-nav button[aria-pressed="true"] {
+  background: #174b40;
+  color: white;
+}
+.luna-proof {
+  font-size: 0.84rem;
+  color: #195040;
+  background: #edf7f2;
+  padding: 8px 12px;
+  border-radius: 7px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.luna-proof.needs-check {
+  background: #fff2da;
+  color: #6b3d13;
+}
+.luna-proof span {
+  display: block;
+  margin: 3px 0;
+}

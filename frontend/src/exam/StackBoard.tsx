@@ -26,7 +26,19 @@ type Board = {
   inbox: number;
   unplaced: number;
   local: boolean;
+  direct_named?: boolean;
   cloud_model?: string | null;
+  parallel_questions?: number;
+  verification?: { verified: number; rechecked: number; pending: number };
+  attention?: {
+    id: number;
+    code: string;
+    question: number;
+    label: string;
+    point: number;
+    position: number;
+    reason: string;
+  }[];
   policy_changed?: boolean;
   watching: boolean;
   printer: boolean;
@@ -108,12 +120,69 @@ export function StackBoard({ examId }: { examId: number }) {
           <span>{t("stack.breakdown", { automatic: c.automatic, printing: c.printing })}</span>
           <Link to={base + "/results"}>{t("stack.open")}</Link>
         </div>
+        {board.cloud_model && board.verification && (
+          <div className="luna-board">
+            <div className="stack-line">
+              <div>
+                <strong>
+                  {board.cloud_model === "gpt-6-luna" ? "GPT-6 Luna" : board.cloud_model}
+                </strong>
+                <span className="luna-limit">
+                  {t("verify.parallel", { limit: board.parallel_questions ?? 1 })}
+                </span>
+              </div>
+              <span>
+                {t("verify.stats", {
+                  verified: board.verification.verified,
+                  extra: board.verification.rechecked,
+                })}
+              </span>
+            </div>
+            {board.attention?.length ? (
+              <div className="luna-items">
+                <strong>{t("verify.check", { number: board.attention.length })}</strong>
+                <div className="luna-links">
+                  {board.attention.map((item) => (
+                    <Link
+                      key={String(item.id) + "-" + String(item.point)}
+                      to={
+                        base +
+                        "/review/" +
+                        String(item.id) +
+                        "?question=" +
+                        String(item.question) +
+                        "&point=" +
+                        String(item.point)
+                      }
+                    >
+                      <strong>
+                        {item.code} · {item.label} ·{" "}
+                        {t("verify.point", { number: item.position + 1 })}
+                      </strong>
+                      <span>{t("verify." + item.reason)}</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p>{t("verify.explain")}</p>
+            )}
+          </div>
+        )}
         {board.mode === "f100c1" && <PenConsole key={examId} rows={board.pen ?? []} />}
         <details className="stack-controls">
           <summary>{t("stack.configure")}</summary>
-          <p>{t("stack.policy", { threshold: Math.round(board.threshold * 100) })}</p>
+          <p>
+            {t(board.cloud_model ? "verify.policy" : "stack.policy", {
+              threshold: Math.round(board.threshold * 100),
+            })}
+          </p>
           {board.cloud_model && (
-            <p className="notice">{t("ai.cloudHelp", { model: board.cloud_model })}</p>
+            <p className="notice">
+              {t(board.direct_named ? "ai.cloudDirect" : "ai.cloudHelp", {
+                model: board.cloud_model,
+              })}
+            </p>
           )}
           {!board.local && <p className="notice">{t("stack.demo")}</p>}
           <div className="stack-form">

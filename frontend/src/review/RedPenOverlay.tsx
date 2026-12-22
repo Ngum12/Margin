@@ -110,7 +110,9 @@ function RedPenShape({ mark, w, h }: { mark: RedPenMark; w: number; h: number })
     fill: "none",
     opacity,
   };
-  const tick = `M ${String(x)} ${String(y - s * 0.05)} L ${String(x + s * 0.28)} ${String(y + s * 0.35)} L ${String(x + s * 0.95)} ${String(y - s * 0.62)}`;
+  const tick = mark.placement
+    ? `M ${String(x)} ${String(y)} l ${String((1.4 * w) / 210)} ${String((1.55 * h) / 297)} l ${String((3.2 * w) / 210)} ${String((-3.75 * h) / 297)}`
+    : `M ${String(x)} ${String(y - s * 0.05)} L ${String(x + s * 0.28)} ${String(y + s * 0.35)} L ${String(x + s * 0.95)} ${String(y - s * 0.62)}`;
   switch (mark.kind) {
     case "tick":
       return <path d={tick} {...stroke} data-kind="tick" />;
@@ -132,8 +134,20 @@ function RedPenShape({ mark, w, h }: { mark: RedPenMark; w: number; h: number })
     case "cross":
       return (
         <g data-kind="cross">
-          <line x1={x} y1={y + s * 0.3} x2={x + s * 0.6} y2={y - s * 0.3} {...stroke} />
-          <line x1={x} y1={y - s * 0.3} x2={x + s * 0.6} y2={y + s * 0.3} {...stroke} />
+          <line
+            x1={x}
+            y1={y + s * 0.3}
+            x2={x + (mark.placement ? (3.6 * w) / 210 : s * 0.6)}
+            y2={y - s * 0.3}
+            {...stroke}
+          />
+          <line
+            x1={x}
+            y1={y - s * 0.3}
+            x2={x + (mark.placement ? (3.6 * w) / 210 : s * 0.6)}
+            y2={y + s * 0.3}
+            {...stroke}
+          />
         </g>
       );
     case "score":

@@ -22,7 +22,8 @@ export function Station() {
   const info = model.status === "ready" ? model.data : null;
   const data = state.status === "ready" ? state.data : null;
   const ready =
-    info?.model_server_reachable && info.reader_model_installed && info.marker_model_installed;
+    info?.marker_model_installed &&
+    (info.direct_named || (info.model_server_reachable && info.reader_model_installed));
   const cloud = info?.ai_backend === "openai";
   const status = cloud
     ? t(ready ? "ai.cloudReady" : "ai.cloudCheck", { model: info.marker_model })
@@ -60,7 +61,11 @@ export function Station() {
           {t("ai.retirement", { model: info.marker_model, date: info.marker_shutdown_date })}
         </p>
       )}
-      {cloud && <p>{t("ai.cloudHelp", { model: info.marker_model })}</p>}
+      {cloud && (
+        <p>
+          {t(info.direct_named ? "ai.cloudDirect" : "ai.cloudHelp", { model: info.marker_model })}
+        </p>
+      )}
       {data &&
         (data.queues.length ? (
           <div className="station-jobs">

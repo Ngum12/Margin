@@ -51,8 +51,9 @@ export function AiPanel({
       !system.marker_model_installed &&
       t("ai.cloudUnavailable", { model: system.marker_model }),
     !system.worker_online && t("ai.workerOffline"),
-    !system.model_server_reachable && t("ai.modelServerDown"),
-    system.model_server_reachable &&
+    !system.direct_named && !system.model_server_reachable && t("ai.modelServerDown"),
+    !system.direct_named &&
+      system.model_server_reachable &&
       !system.reader_model_installed &&
       t("ai.modelMissing", { model: system.reader_model }),
     system.model_server_reachable &&
@@ -80,7 +81,11 @@ export function AiPanel({
     <div className="panel">
       <h2>{t("ai.title")}</h2>
       <p className="muted">
-        {cloud ? t("ai.cloudHelp", { model: system.marker_model }) : t("ai.help")}
+        {cloud
+          ? t(system.direct_named ? "ai.cloudDirect" : "ai.cloudHelp", {
+              model: system.marker_model,
+            })
+          : t("ai.help")}
       </p>
       {problems.map((problem) => (
         <p key={problem} className="warning-text" role="status">

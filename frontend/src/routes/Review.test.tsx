@@ -831,3 +831,65 @@ it("warns that a proposed question zero needs an individual decision", async () 
   renderApp("/exams/7/review/5");
   expect(await screen.findByText(en.review.checkZero)).toBeInTheDocument();
 });
+
+it("shows a score split with both readings and no proposed mark to accept", async () => {
+  const source = review();
+  const q = at(source.questions, 0);
+  q.answer_page_ids = [32];
+  q.points = [
+    point({
+      verification: {
+        status: "split",
+        spatial_evidence: "The tube ends outside the jar.",
+        checks: [
+          { marks: 0, category: "conceptual_error", confidence: 0.99 },
+          { marks: 1, category: "correct", confidence: 0.95 },
+        ],
+      },
+      proposed_marks: null,
+      confidence: 0,
+      error_category: "transcription_uncertain",
+      evidence: "Two interpretations of the receiver.",
+    }),
+  ];
+  setup(source);
+  renderApp("/exams/7/review/5?question=11&point=21");
+  expect(await screen.findByText("Scores disagree")).toBeVisible();
+  expect(screen.getByText("Diagram check")).toBeVisible();
+  expect(screen.getByText(/The tube ends outside the jar/)).toBeVisible();
+  expect(screen.getByText(/Read 1 · 0\/1/)).toBeVisible();
+  expect(screen.getByText(/Read 2 · 1\/1/)).toBeVisible();
+  expect(screen.getByText("Two interpretations of the receiver.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: en.review.accept })).toBeNull();
+});
+
+it("keeps the disputed feature visible and lets the teacher expand completed checks", async () => {
+  const data = review();
+  const q = at(data.questions, 0);
+  q.points = [
+    point({
+      description: "Complete outline",
+      final_marks: 1,
+      final_category: "correct",
+      verification: { status: "verified", checks: [] },
+    }),
+    point({
+      id: 22,
+      position: 1,
+      description: "Label endpoint",
+      proposed_marks: null,
+      verification: { status: "ambiguous", risk: "occluded", extra_view: true, checks: [] },
+    }),
+  ];
+  setup(data);
+  const user = userEvent.setup();
+  renderApp("/exams/7/review/5");
+  expect(await screen.findByText(en.verify.hidden)).toBeVisible();
+  expect(screen.getByText(en.verify.zoomed)).toBeVisible();
+  expect(screen.queryByText("Complete outline")).toBeNull();
+  await user.click(screen.getByRole("button", { name: en.verify.expand }));
+  expect(screen.getByText("Complete outline")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: en.verify.collapse }));
+  expect(screen.queryByText("Complete outline")).toBeNull();
+  expect(screen.getByText("Label endpoint")).toBeVisible();
+});

@@ -1,10 +1,10 @@
 """Red pen layouts for a script (owner, 2026-10-15): the data the marked PDF and the review screen
-draw on each answer page. No model is involved.
+draw on each answer page. Rendering makes no model calls.
 
 For each point the teacher's decision is used; where there is none yet, the AI's proposal is
 shown as "pending" (the screen draws it lighter; the PDF only ever prints confirmed scripts).
-Evidence positions come from the transcription the AI marked; a page whose text the teacher
-changed since then uses the current text and places only what it can find.
+Evidence comes from verified answer-crop coordinates or the marked transcript. Text edits
+limit transcript placement to evidence that can still be located.
 """
 
 import re
@@ -44,7 +44,7 @@ from app.redpen.layout import (
     question_starts,
 )
 from app.redpen.printed import PrintedAnswer, printed_layout
-from app.services import transcripts, vision
+from app.services import pen_position, transcripts, vision
 from app.services.decisions import current_decisions, exam_questions
 from app.services.results import QuestionResult
 from app.services.scoring import score_question
@@ -116,6 +116,7 @@ def script_red_pen(
     proposed = [d.proposed_at for d in decisions.values() if d.proposed_at is not None]
     marked_at = min(proposed) if proposed else None
 
+    eligible = {p.id for q in questions for p in q.points if p.half_marks == 2}
     per_question: list[tuple[Question, list[tuple[PointMark, list[list[int]]]], str, str]] = []
     total_half = max_half = 0
     for question in questions:
@@ -156,7 +157,7 @@ def script_red_pen(
         counts[box.question_id] = counts.get(box.question_id, 0) + 1
     frames = (
         {
-            sheet.id: sheet.page_number
+            sheet.id: sheet
             for sheet in db.scalars(
                 select(AnswerSheet).where(
                     AnswerSheet.exam_id == script.exam_id,
@@ -177,7 +178,8 @@ def script_red_pen(
     layouts: dict[int, PageLayout] = {}
     for index, page in enumerate(pages):
         image = upright_image(data_dir / page.image_path, page.effective_rotation)
-        printed_boxes = printed.get(frames.get(page.answer_sheet_id or -1, -1), [])
+        sheet = frames.get(page.answer_sheet_id or -1)
+        printed_boxes = printed.get(sheet.page_number, []) if sheet else []
         if printed_boxes:
             answers: list[PrintedAnswer] = []
             for box in printed_boxes:
@@ -252,6 +254,15 @@ def script_red_pen(
                     mark.pending for _, marks, _, _ in per_question for mark, _ in marks
                 ),
             )
+            if sheet and answers and not page.rotated_after_transcription:
+                pen_position.position(
+                    image,
+                    layouts[page.id],
+                    printed_boxes,
+                    sheet.token,
+                    {key: d for key, d in decisions.items() if key[1] in eligible},
+                    script.id,
+                )
             continue
         on_page: list[QuestionMarks] = []
         for question, marks, score, note in per_question:

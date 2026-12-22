@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import Settings
 from app.db.models import ScanBatch, User
 from app.errors import ConflictError, NotFoundError, ValidationFailedError
-from app.pdf.runner import BACKEND_DIR
+from app.pdf.runner import BACKEND_DIR, render_environment
 from app.services import audit
 
 MAX_BYTES = 20 * 1024 * 1024
@@ -102,6 +102,7 @@ def prepare(factory: sessionmaker[Session], settings: Settings) -> None:
                     str(options),
                 ],
                 cwd=BACKEND_DIR,
+                env=render_environment(),
                 capture_output=True,
                 timeout=settings.render_timeout_seconds,
                 check=False,

@@ -1,9 +1,47 @@
 # Using GPT-6 Luna in Margin
 
 Margin can use GPT-6 Luna as the primary marker for issued question papers, across subjects.
-It sends **two independent requests to the same model per eligible question**. These can
+It starts with **two separate reads by the same model per eligible question**. These can
 agree on a mistake. Measure agreement against teacher-marked papers before enabling
 automatic confirmation. The offline demo uses preset results.
+
+## Verification and parallel marking
+
+The ZIP includes a [practice launcher](../START-HERE.txt). The school installation below
+keeps local transcription by default. For either path, select **Scans → Set up marking and
+return** and approve the automatic policy before the stack starts. The approval binds the
+model ID, verification policy and direct-read mode. Review older or interrupted runs separately.
+
+The worker checks the QR pair against the issued page, prepares the answer boxes locally and
+submits up to four questions from the current script at once. Within one question the checks
+are sequential. Each uses fresh context. The first response is never shown to the verifier.
+Database writes remain on one thread. A finished question is saved before the worker advances.
+In-flight requests can be repeated after a crash. Other scripts remain eligible during review.
+
+| Finding | Action |
+| --- | --- |
+| Marks agree, evidence is present, category agrees and each confidence is at least 0.95 | Eligible for automatic confirmation subject to all page, policy, roster and rubric checks |
+| Drawing or printed figure | Require a third spatial check before automatic confirmation. For a single answer crop, include overlapping close-ups where safe. Keep any reference last. |
+| Whole question scored zero or an omission proposed | Require a third visual check for missed credit before automatic acceptance |
+| Same marks with different explanations of error category | Check again and require at least two matching categories |
+| Any conflicting score, unreadable evidence or confidence below 0.95 | Keep the point open. A majority cannot override a score disagreement. |
+| Teacher-only point, invalid crop, missing page, linked criteria, model change or service failure | Hold unsafe work or retry through the job queue. Check the script status as well as open points. |
+
+On an eligible held script, verified independent points carry forward. A disputed point has
+no proposed score, cannot pass bulk acceptance and prevents confirmation until decided.
+The review page includes the spatial observation when available and shows each check's score, confidence and category next to the source page.
+Automatic confirmation never releases portal results. The confidence cutoff is an engineering
+rule. It does not measure accuracy. Audit a sample of accepted work and all high-impact errors
+on teacher-scored material before adopting automatic marking.
+
+`MARGIN_OPENAI_PARALLEL_QUESTIONS` accepts 1 through 8 per worker. Use one worker and reduce
+the limit if the project is throttled. A higher limit can increase request bursts. Two to
+three calls per eligible question plus any retries count toward usage. No speedup is guaranteed.
+
+`MARGIN_OPENAI_DIRECT_NAMED=true` skips whole-page transcription for issued, individually
+coded papers when OpenAI marking is active. It requires two matching codes for the assigned
+sheet at crop time. No whole-page transcript is available in the review desk in this mode.
+Other flows including photocopy masters and scheme drafting still use local models.
 
 ## First run on Windows
 
@@ -54,8 +92,7 @@ written **inside** an answer box, reference figure, question or rubric. Keep suc
 Only verified issued boxes can go to OpenAI. Loose pages, missing or mismatched codes,
 unsafe alignment, unreadable crops, or a region with a detected barcode can require review.
 A question can span up to four boxes. The worker does not send a whole-page fallback.
-Teacher-only points are excluded. Missing proposals stay open for review. An entire
-question scored zero, conflicting readings or low confidence prevent automatic confirmation.
+Teacher-only points are excluded. Missing proposals stay open for review. A whole-question zero needs a third visual check. Conflicting scores and low confidence prevent automatic confirmation.
 The virtual pen uses confirmed results. No physical device is activated.
 
 Requests set `store: false`. This alone does not guarantee zero retention.
@@ -75,13 +112,15 @@ python scripts/run.py --marker ollama
 For repeated use, set these values in the installation's private server configuration.
 Provide `MARGIN_OPENAI_API_KEY` separately via a protected server environment. Never put it
 in Git, a screenshot, a frontend configuration file, a shared support bundle or a command
-line. The existing school reader remains required. A conventional local-only installation
+line. The school reader remains required outside the named-paper shortcut. A conventional local-only installation
 uses `MARGIN_MARKING_PROVIDER=ollama` and needs no external key.
 
 ```dotenv
 MARGIN_AI_BACKEND=ollama
 MARGIN_MARKING_PROVIDER=openai
 MARGIN_OPENAI_MODEL=gpt-6-luna
+MARGIN_OPENAI_PARALLEL_QUESTIONS=4
+MARGIN_OPENAI_DIRECT_NAMED=false
 ```
 
 Restart the server **and** worker after changes. Keep `MARGIN_ALLOW_PUBLIC_MODEL_HOST=false`.

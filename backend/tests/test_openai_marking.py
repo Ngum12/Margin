@@ -187,6 +187,11 @@ def test_cloud_issued_paper_checkpoint_and_replacement(
             points = {
                 key: {
                     "awarded_marks": attr["properties"]["awarded_marks"]["enum"][-1],
+                    **(
+                        {"risk": "clear", "relation": "supported"}
+                        if "relation" in attr["required"]
+                        else {}
+                    ),
                     "evidence": "L1 visible working",
                     "confidence": 0.99,
                     "error_category": "correct",
@@ -203,7 +208,10 @@ def test_cloud_issued_paper_checkpoint_and_replacement(
         wire = connection.getresponse.return_value
         connection.getresponse.side_effect = response
         fake.default_reply = lambda body: json.dumps({"text": "local transcription"})
-        cloud = configured(settings).model_copy(update={"model_base_url": fake.url})
+        # Serialize this fault-injection test so call three is the first read of question two.
+        cloud = configured(settings).model_copy(
+            update={"model_base_url": fake.url, "openai_parallel_questions": 1}
+        )
         app.state.settings = cloud
         status = alice.get("/api/system/status")
         assert status.json()["marker_model"] == "gpt-6-luna"
@@ -237,7 +245,7 @@ def test_cloud_issued_paper_checkpoint_and_replacement(
                 r.model_name == active.openai_model and r.prompt_version == vision.CLOUD_VERSION
                 for r in rows
             )
-            assert calls[3:] == [active.openai_model] * (6 if replace else 4)
+            assert calls[3:] == [active.openai_model] * (7 if replace else 5)
 
 
 def test_cloud_never_falls_back_to_sending_a_whole_page(

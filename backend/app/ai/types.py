@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.db.models import ErrorCategory
 from app.schemas.mark_scheme import PointRules
@@ -101,6 +101,8 @@ class PointProposal:
     error_category: ErrorCategory
     # Numbers (from 1) of the answer lines holding the evidence; used to place the red pen.
     evidence_lines: tuple[int, ...] = ()
+    verification: dict[str, Any] | None = None
+    target: tuple[int, int, int] | None = None  # answer image, x, y in thousandths
 
 
 @dataclass(frozen=True)
