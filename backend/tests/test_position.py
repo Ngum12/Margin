@@ -136,7 +136,8 @@ def test_positioned_papers(
 
     def response(client: OpenAIClient, body: dict[str, Any]) -> dict[str, Any]:
         content = body["input"][0]["content"]
-        assert len(content) == 1
+        audit = "Independently audit spatial evidence" in body["instructions"]
+        assert len(content) == (3 if audit else 1)
         key = content[0]["image_url"].split(",")[1]
         marks, targets = fixtures[key]
         props = body["text"]["format"]["schema"]["properties"]["points"]["properties"]
@@ -144,6 +145,16 @@ def test_positioned_papers(
         for k, digit, coords in zip(props, marks, targets, strict=True):
             assert "target" in props[k]["required"]
             points[k] = {
+                **(
+                    {
+                        "risk": "clear",
+                        "relation": "supported"
+                        if digit == "1"
+                        else ("absent" if coords == "-" else "contradicted"),
+                    }
+                    if audit
+                    else {}
+                ),
                 "awarded_marks": int(digit),
                 "confidence": 0.99,
                 "error_category": "correct"

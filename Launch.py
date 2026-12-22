@@ -70,6 +70,11 @@ def main() -> None:
             s.bind((HOST, PORT))
         except OSError:
             raise SystemExit("Port 8016 is busy. Close the other practice window first.") from None
+    five = sys.argv[1:] == ["--five"]
+    if five and not (
+        (BACKEND / "five_school.py").is_file() and (ROOT / "Five" / "guides.json").is_file()
+    ):
+        raise SystemExit("The five-subject practice set is distributed separately. Nothing changed.")
     locate = sys.argv[1:] == ["--locate"]
     if locate and not (ROOT / "practice-data/margin.db").is_file():
         folder = input("Paste the OLD Margin-Luna folder path and press Enter: ").strip().strip('"')
@@ -87,7 +92,7 @@ def main() -> None:
             del os.environ[name]
     env = dict(
         os.environ,
-        MARGIN_DATA_DIR=str(ROOT / "practice-data"),
+        MARGIN_DATA_DIR=str(ROOT / ("five-data" if five else "practice-data")),
         MARGIN_AI_BACKEND="ollama",
         MARGIN_MARKING_PROVIDER="openai",
         MARGIN_OPENAI_DIRECT_NAMED="true",
@@ -98,24 +103,34 @@ def main() -> None:
         UV_PROJECT_ENVIRONMENT=str(BACKEND / ".venv"),
         UV_NO_ENV_FILE="1",
     )
+    python_flags = (
+        ["--no-managed-python", "--python", sys.executable]
+        if sys.version_info[:2] == (3, 12)
+        else []
+    )
     uv = shutil.which("uv")
     if not uv:
         raise SystemExit("Install uv first. In PowerShell run: python -m pip install uv")
-    print("Margin  |  Chemistry practice  |  GPT-6 Luna")
+    print("Margin  |  GPT-6 Luna  |", "Five subjects" if five else "Chemistry practice")
     print(
         "Preparing the locked Python environment. First launch needs internet.",
         flush=True,
     )
     subprocess.run(  # noqa: S603
-        [uv, "sync", "--frozen", "--no-dev"], env=env, cwd=BACKEND, check=True
+        [uv, "sync", "--frozen", "--no-dev", *python_flags],
+        env=env,
+        cwd=BACKEND,
+        check=True,
     )
     python = str(BACKEND / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
-    subprocess.run([python, "-m", "practice"], env=env, cwd=BACKEND, check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603 - fixed local module
+        [python, "-m", "five_school" if five else "practice"], env=env, cwd=BACKEND, check=True
+    )
     print("Live mode sends answer crops and the rubric to OpenAI. API charges apply.")
     print("Existing pending practice jobs resume at startup. Press Ctrl+C to cancel.")
     if locate:
         print("Optional location recheck of confirmed practice scripts. Grades stay fixed.")
-        print("Up to 144 paid model calls before retries. Completed questions are skipped.")
+        print("Up to 160 paid model calls before retries. Completed questions are skipped.")
         if input("Type LOCATE to continue: ").strip() != "LOCATE":
             raise SystemExit("Cancelled before any model calls.")
     key = getpass.getpass("OpenAI project key (hidden, for this launch only): ").strip()

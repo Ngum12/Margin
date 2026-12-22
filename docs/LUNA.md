@@ -21,6 +21,7 @@ In-flight requests can be repeated after a crash. Other scripts remain eligible 
 | Finding | Action |
 | --- | --- |
 | Marks agree, evidence is present, category agrees and each confidence is at least 0.95 | Eligible for automatic confirmation subject to all page, policy, roster and rubric checks |
+| Drawing or printed figure | Require a third spatial check before automatic confirmation. For a single answer crop, include overlapping close-ups where safe. Keep any reference last. |
 | Whole question scored zero or an omission proposed | Require a third visual check for missed credit before automatic acceptance |
 | Same marks with different explanations of error category | Check again and require at least two matching categories |
 | Any conflicting score, unreadable evidence or confidence below 0.95 | Keep the point open. A majority cannot override a score disagreement. |
@@ -28,7 +29,7 @@ In-flight requests can be repeated after a crash. Other scripts remain eligible 
 
 On an eligible held script, verified independent points carry forward. A disputed point has
 no proposed score, cannot pass bulk acceptance and prevents confirmation until decided.
-The review page shows each check's score, confidence and category next to the source page.
+The review page includes the spatial observation when available and shows each check's score, confidence and category next to the source page.
 Automatic confirmation never releases portal results. The confidence cutoff is an engineering
 rule. It does not measure accuracy. Audit a sample of accepted work and all high-impact errors
 on teacher-scored material before adopting automatic marking.

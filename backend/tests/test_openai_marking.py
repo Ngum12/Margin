@@ -187,6 +187,11 @@ def test_cloud_issued_paper_checkpoint_and_replacement(
             points = {
                 key: {
                     "awarded_marks": attr["properties"]["awarded_marks"]["enum"][-1],
+                    **(
+                        {"risk": "clear", "relation": "supported"}
+                        if "relation" in attr["required"]
+                        else {}
+                    ),
                     "evidence": "L1 visible working",
                     "confidence": 0.99,
                     "error_category": "correct",
@@ -240,7 +245,7 @@ def test_cloud_issued_paper_checkpoint_and_replacement(
                 r.model_name == active.openai_model and r.prompt_version == vision.CLOUD_VERSION
                 for r in rows
             )
-            assert calls[3:] == [active.openai_model] * (6 if replace else 4)
+            assert calls[3:] == [active.openai_model] * (7 if replace else 5)
 
 
 def test_cloud_never_falls_back_to_sending_a_whole_page(

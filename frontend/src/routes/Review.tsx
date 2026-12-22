@@ -14,6 +14,7 @@ import type {
   ReviewQuestion,
   ScriptReview,
 } from "../api/types";
+import { penReason } from "../review/penReason";
 import { ERROR_CATEGORIES } from "../api/types";
 import { useBreadcrumb } from "../components/breadcrumb";
 import { Icon } from "../components/Icon";
@@ -130,6 +131,7 @@ function ReviewScreen({
   const [draft, setDraft] = useState("");
   const [help, setHelp] = useState(false);
   const [redPenOn, setRedPenOn] = useState(readRedPenSetting);
+  const [compactChecks, setCompactChecks] = useState(true);
   const [showEvidence, setShowEvidence] = useState(true);
   const [redPen, setRedPen] = useState<RedPen | null>(null);
   // The confirmed total settles with a short stamp, only when the teacher confirms it here.
@@ -168,6 +170,16 @@ function ReviewScreen({
       p.verification.status !== "verified" &&
       (p.final_marks === null || p.final_category === null),
   );
+  const canCompact =
+    editable &&
+    held.length > 0 &&
+    currentQuestion?.points.some(
+      (p) =>
+        p.id !== focusedId &&
+        p.verification?.status === "verified" &&
+        p.final_marks !== null &&
+        p.final_category !== null,
+    );
   const pagesRef = useRef(review.pages);
   const editingRef = useRef(editing);
   // Opening a script shows its top (student, total); only later focus moves scroll.
@@ -763,6 +775,18 @@ function ReviewScreen({
           {editable && held.length > 0 && (
             <div className="luna-nav">
               <strong>{t("verify.check", { number: held.length })}</strong>
+              {canCompact && (
+                <button
+                  type="button"
+                  className="button-secondary button-small"
+                  aria-pressed={compactChecks}
+                  onClick={() => {
+                    setCompactChecks((value) => !value);
+                  }}
+                >
+                  {compactChecks ? t("verify.expand") : t("verify.collapse")}
+                </button>
+              )}
               {held.map((item) => (
                 <button
                   key={item.point.id}
@@ -864,6 +888,15 @@ function ReviewScreen({
                   const index = points.findIndex((p) => p.point.id === point.id);
                   const item = points[index];
                   if (!item) return null;
+                  if (
+                    canCompact &&
+                    compactChecks &&
+                    index !== focus &&
+                    point.verification?.status === "verified" &&
+                    point.final_marks !== null &&
+                    point.final_category !== null
+                  )
+                    return null;
                   return (
                     <PointRow
                       key={point.id}
@@ -872,6 +905,7 @@ function ReviewScreen({
                       editable={editable}
                       busy={busy}
                       lines={evidenceLocation(review.pages, point.evidence)}
+                      pen={penReason(redPen, point.id)}
                       itemRef={(el) => {
                         if (el) pointItems.current.set(point.id, el);
                         else pointItems.current.delete(point.id);
@@ -989,6 +1023,7 @@ function PointRow({
   editable,
   busy,
   lines,
+  pen,
   itemRef,
   onFocus,
   onMarks,
@@ -1000,6 +1035,7 @@ function PointRow({
   editable: boolean;
   busy: boolean;
   lines: { pageIndex: number; lines: number[] } | null;
+  pen: string | null;
   itemRef: (el: HTMLLIElement | null) => void;
   onFocus: () => void;
   onMarks: (marks: number) => void;
@@ -1056,6 +1092,10 @@ function PointRow({
           }
         >
           <strong>{t("verify." + point.verification.status)}</strong>
+          {point.verification.risk === "occluded" && <p>{t("verify.hidden")}</p>}
+          {point.verification.risk === "competing_geometry" && <p>{t("verify.geometry")}</p>}
+          {point.verification.extra_view && <p>{t("verify.zoomed")}</p>}
+          {pen && <p data-testid="pen-reason">{t(pen)}</p>}
           <div>
             {point.verification.checks.map((check, i) => (
               <span key={i}>
@@ -1067,7 +1107,13 @@ function PointRow({
               </span>
             ))}
           </div>
-          {point.proposed_marks === null && <p>{point.evidence}</p>}
+          {point.verification.spatial_evidence && (
+            <p>
+              <strong>{t("verify.spatial")}</strong> · {point.verification.spatial_evidence}
+            </p>
+          )}
+          {point.proposed_marks === null &&
+            point.evidence !== point.verification.spatial_evidence && <p>{point.evidence}</p>}
         </div>
       )}
       {point.proposed_marks !== null ? (

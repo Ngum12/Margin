@@ -41,3 +41,46 @@ frontend/playwright-report/
 # Isolated practice run and its installation-bound QR codes
 /practice-data/
 /Practice-stack.pdf
+
+# Local paid trial reports, usage and checkpoints
+/Live-results/
+/Offline-replay/
+
+/five-data/
+/Five-results/
+/Five-stacks/
+
+/Five-v5-results/
+/Five-v6-results/
+
+/Five-v7-results/
+
+# Private engineering handover, historic output and workspace data
+/Engineering/
+/Evidence/
+/Hardware/
+/HANDOVER-SHA256.txt
+/OPEN-FIRST.txt
+/VS-CODE-PROMPT.txt
+/Replay-v*/
+/Live-v*/
+/Chemistry-v*/
+/Five-v*-results/
+/Five-v*-simulation/
+/Five/V*/
+/work-v8/
+/.claude/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+*.pem
+*.key
+*.zip
+*.patch
+/Five/
+/blind/
+/practice/
+/HANDOVER*.txt
+/OPEN-FIRST*
+/VERIFY-OFFLINE.cmd

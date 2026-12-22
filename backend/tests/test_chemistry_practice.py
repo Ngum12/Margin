@@ -42,19 +42,26 @@ def test_six_chemistry_papers(
     def response(client: OpenAIClient, body: dict[str, Any]) -> dict[str, Any]:
         assert body["store"] is False
         assert "Paper C" not in body["instructions"]
-        assert len(body["input"][0]["content"]) == 1
+        props = body["text"]["format"]["schema"]["properties"]["points"]["properties"]
+        spatial = "relation" in next(iter(props.values()))["required"]
+        assert len(body["input"][0]["content"]) == (3 if spatial else 1)
         img = body["input"][0]["content"][0]["image_url"]
         key = hashlib.sha256(img.encode()).hexdigest()
         with lock:
             seen[key] += 1
             attempt = seen[key]
             index = list(seen).index(key)
-        props = body["text"]["format"]["schema"]["properties"]["points"]["properties"]
         points = {}
         for i, k in enumerate(props):
             # Force one disagreement and one consistently zero question.
             mark = 0 if index == 11 or (index == 0 and i == 0 and attempt == 1) else 1
             points[k] = {
+                **(
+                    {"risk": "clear", "relation": "supported" if mark else "contradicted"}
+                    if spatial
+                    else {}
+                ),
+                "target": [0, 0, 0],
                 "awarded_marks": mark,
                 "confidence": 0.99,
                 "error_category": "correct" if mark else "conceptual_error",
@@ -78,7 +85,7 @@ def test_six_chemistry_papers(
     assert board["verification"]["verified"] == 119
     assert board["verification"]["pending"] == 1
     assert len(seen) == 48
-    assert sum(seen.values()) == 97
+    assert sum(seen.values()) == 103  # two per question, six diagrams and one other zero
     with app.state.sessionmaker() as db:
         assert db.scalar(select(func.count(Page.id))) == 18
         assert db.scalar(select(func.count(MarkDecision.id))) == 120

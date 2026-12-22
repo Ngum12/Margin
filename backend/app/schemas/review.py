@@ -131,6 +131,9 @@ class VerificationCheck(ApiModel):
 
 
 class VerificationOut(ApiModel):
+    risk: str | None = None
+    extra_view: bool = False
+    spatial_evidence: str | None = None
     status: str
     checks: list[VerificationCheck]
 

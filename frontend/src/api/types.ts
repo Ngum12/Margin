@@ -329,6 +329,9 @@ export interface ReviewPage {
 
 export interface ReviewPoint {
   verification?: {
+    spatial_evidence?: string | null;
+    risk?: string | null;
+    extra_view?: boolean;
     status: string;
     checks: { marks: number | null; category: ErrorCategory; confidence: number }[];
   } | null;
@@ -520,6 +523,8 @@ export interface AiProgress {
 
 export interface RedPenMark {
   placement?: string;
+  /** v8: why the planner chose this position, e.g. agreed_word or rows_disagree. */
+  reason?: string;
   kind: "tick" | "cross" | "partial" | "score" | "comment" | "total";
   x: number;
   y: number;

@@ -215,7 +215,7 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
     )
     return {
         "schema": "margin.virtual.v1",
-        "positioning": 2,
+        "positioning": pen_position.POSITION_VERSION,
         "units": "mm",
         "origin": "top-left",
         "paper": [210, 297],
@@ -257,7 +257,11 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> bool:
                     and_(
                         PenRun.script_id == Script.id,
                         PenRun.confirmed_at == Script.confirmed_at,
-                        or_(PenRun.reason != "", PenRun.plan["positioning"].as_integer() == 2),
+                        or_(
+                            PenRun.reason != "",
+                            PenRun.plan["positioning"].as_integer()
+                            == pen_position.POSITION_VERSION,
+                        ),
                     ),
                 )
                 .where(
@@ -293,7 +297,11 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> bool:
         if not user or exam.stack_policy != policy:
             return False
         old = db.get(PenRun, sid)
-        if old and old.confirmed_at == stamp and (old.reason or old.plan.get("positioning") == 2):
+        if (
+            old
+            and old.confirmed_at == stamp
+            and (old.reason or old.plan.get("positioning") == pen_position.POSITION_VERSION)
+        ):
             return False
         if plan:
             try:
@@ -323,7 +331,7 @@ def read(db: Session, user: User, sid: int, root: Path) -> Item:
     if (
         run
         and not run.reason
-        and run.plan.get("positioning") == 2
+        and run.plan.get("positioning") == pen_position.POSITION_VERSION
         and actor
         and s.status == ScriptStatus.CONFIRMED
         and run.confirmed_at == s.confirmed_at

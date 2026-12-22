@@ -61,6 +61,8 @@ class Mark:
     pending: bool = False
     evidence_aligned: bool = False
     placement: str = ""
+    # v8: why the planner chose this position, e.g. agreed_word or rows_disagree.
+    reason: str = ""
 
 
 @dataclass

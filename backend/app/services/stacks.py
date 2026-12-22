@@ -39,6 +39,7 @@ from app.services.access import get_visible_exam, visible_exams
 from app.services.ai_marking import mark_key, transcribe_key
 from app.services.answer_sheets import readiness
 from app.services.decisions import current_decisions
+from app.services.pen_position import POSITION_VERSION
 from app.services.provenance import test_model_scripts
 from app.services.roster import eligible_student
 from app.services.scoring import score_question
@@ -108,9 +109,10 @@ def _operator(db: Session, exam: Exam, script: Script) -> User | None:
     return actor
 
 
-def verified(d: MarkDecision, *, extra: bool = False) -> bool:
+def verified(d: MarkDecision, *, extra: bool = False, spatial: bool = False) -> bool:
     trace = d.verification or {}
     checks = trace.get("checks", [])
+    focused = spatial and verification.corroborated(trace)
     return bool(
         d.prompt_version == vision.CLOUD_VERSION
         and trace.get("status") == "verified"
@@ -122,12 +124,20 @@ def verified(d: MarkDecision, *, extra: bool = False) -> bool:
         and d.model_name
         and d.model_version
         and d.model_version.startswith("openai:")
-        and len(checks) in (2, 3)
+        and (len(checks) in (2, 3) or focused)
+        and (
+            not spatial
+            or (
+                trace.get("visual_audit") is True
+                and trace.get("risk") == "clear"
+                and (len(checks) == 3 or focused)
+            )
+        )
         and (len(checks) == 3 or not (extra or d.error_category == ErrorCategory.OMITTED))
         and all(
             c["marks"] is not None
             and c["marks"] * 2 == d.proposed_half_marks
-            and CUTOFF <= c["confidence"] <= 1
+            and (CUTOFF <= c["confidence"] <= 1 or focused)
             and c["category"] != "transcription_uncertain"
             for c in checks
         )
@@ -155,7 +165,9 @@ def _carry_verified(db: Session, exam: Exam, script: Script, rows: Decisions) ->
             d = rows.get((script.id, p.id))
             if (
                 d
-                and verified(d, extra=total == 0)
+                and verified(
+                    d, extra=total == 0, spatial=q.answer_space == "drawing" or bool(q.figure_path)
+                )
                 and not (p.rules or {}).get("teacher_only")
                 and not d.decided_at
                 and d.final_half_marks is None
@@ -192,7 +204,11 @@ def concern(exam: Exam, script: Script, rows: Decisions) -> tuple[str, str] | No
             d = rows.get((script.id, point.id))
             if (point.rules or {}).get("teacher_only"):
                 return "teacher", q.label
-            if d and d.prompt_version == vision.CLOUD_VERSION and not verified(d):
+            if (
+                d
+                and d.prompt_version in vision.CLOUD_VERSIONS
+                and not verified(d, spatial=q.answer_space == "drawing" or bool(q.figure_path))
+            ):
                 return "uncertain", q.label
             if not d or d.proposed_half_marks is None or d.error_category is None:
                 return ("visual" if vision.needs_image(q) else "missing"), q.label
@@ -491,8 +507,10 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
                 row = rows.get((s.id, point.id))
                 if not row or row.prompt_version != vision.CLOUD_VERSION or not row.verification:
                     continue
-                checks["rechecked"] += int(len(row.verification.get("checks", [])) == 3)
-                if verified(row):
+                checks["rechecked"] += int(len(row.verification.get("checks", [])) >= 3)
+                if verified(
+                    row, spatial=question.answer_space == "drawing" or bool(question.figure_path)
+                ):
                     checks["verified"] += 1
                 elif s.status != ScriptStatus.CONFIRMED and (
                     row.final_half_marks is None or row.final_category is None
@@ -537,7 +555,12 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
             sid: (stamp, problem)
             for sid, stamp, problem in db.execute(
                 select(PenRun.script_id, PenRun.confirmed_at, PenRun.reason)
-                .where(or_(PenRun.reason != "", PenRun.plan["positioning"].as_integer() == 2))
+                .where(
+                    or_(
+                        PenRun.reason != "",
+                        PenRun.plan["positioning"].as_integer() == POSITION_VERSION,
+                    )
+                )
                 .join(Script)
                 .where(Script.exam_id == exam.id)
             )

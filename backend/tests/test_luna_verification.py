@@ -120,6 +120,11 @@ def test_parallel_reviews_only_split_and_next_script_finishes(
             {
                 "points": {
                     key: {
+                        **(
+                            {"risk": "clear", "relation": "supported"}
+                            if "relation" in props[key]["required"]
+                            else {}
+                        ),
                         "awarded_marks": marks,
                         "confidence": 0.99,
                         "error_category": "correct" if marks else "conceptual_error",
@@ -150,9 +155,9 @@ def test_parallel_reviews_only_split_and_next_script_finishes(
         assert automatic_marking.tick(app.state.sessionmaker, cfg) == 2
         run_jobs(app)
     assert peak == 2
-    assert calls == {1: 4, 2: 6, 3: 4}
+    assert calls == {1: 4, 2: 6, 3: 5}
     board = alice.get(base + "/stack").json()
-    assert board["verification"] == {"verified": 5, "pending": 1, "rechecked": 2}
+    assert board["verification"] == {"verified": 5, "pending": 1, "rechecked": 3}
     assert board["counts"]["automatic"] == 1
     assert board["attention"][0]["reason"] == "split"
     with app.state.sessionmaker() as db:
@@ -162,6 +167,10 @@ def test_parallel_reviews_only_split_and_next_script_finishes(
         assert db.get_one(Exam, eid).released_at is None
         path = f"/api/scripts/{scripts[0].id}"
     review = alice.get(path + "/review").json()
+    checked = alice.get(f"/api/scripts/{scripts[1].id}/review").json()
+    proof = checked["questions"][2]["points"][0]["verification"]
+    assert proof["spatial_evidence"] == "L1 formula checked"
+    assert "anchor" not in proof
     assert not review["can_confirm"]
     assert review["totals"]["decided_points"] == 2
     held = review["questions"][2]

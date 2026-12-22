@@ -13,20 +13,67 @@ It runs on the school computer in English and French.
 
 ![Virtual F100C1 replay showing five ticks, a cross for the wrong neutron count and the total on a fictional Chemistry paper](docs/images/virtual.png)
 
-## See the pen follow a marking point
+## Margin v8: decide the mark, then place the pen
+
+Margin v8 keeps each grading decision separate from where the virtual pen draws it.
+A sign goes beside the student's work only when independent readings agree on the
+place. Otherwise it goes in the margin, and the review screen says why. Moving a
+sign never changes a mark.
+
+- **Word and phrase location.** Margin splits the handwriting in each answer crop into
+  lines and words. A cross goes beside a word or a short quoted phrase only when two
+  readings point to the same one, the crop still matches the scan and there is clear
+  space. Readings that point to different words, a changed crop or a crowded line send
+  the sign to the margin.
+- **Placement reasons.** Every tick and cross records why it is where it is: beside an
+  agreed word, phrase or diagram detail, or in the margin because the readings
+  disagreed, no location was given, the crop changed or there was no clear space. The
+  review screen shows the reason in English and French.
+- **Drawings and maps.** Drawing questions and questions with a figure need a third,
+  spatial check before automatic confirmation. For compass directions, Margin separates
+  where the student put each feature from the requirement restated in the evidence, so
+  quoting the rule is no longer mistaken for a contradiction.
+- **One decision per marking point.** Each one-mark point needs agreeing independent
+  readings at 95% confidence or more. Disagreements, unreadable or hidden details and
+  low confidence go to the teacher while other papers continue. Drawing questions start
+  first, so their slower checks overlap with the rest.
+- **Versioned pen plans.** Each plan records its positioning version. Plans made by an
+  earlier planner are replaced, not replayed.
+- **Safer restore.** Restore checks every name in a backup exactly as it is stored and
+  refuses backslashes and null bytes, which Windows would otherwise reinterpret, before
+  any data is replaced.
+
+### Results on synthetic practice papers
+
+On 22 December 2026 the owner ran GPT-6 Luna once on 15 synthetic practice papers in
+Biology, Geography, Mathematics, Physics and English Language: 45 questions and
+135 marking points. The papers, guides, scoring keys and raw results are kept outside
+this repository.
+
+| Measure | v8 live run |
+| --- | ---: |
+| Clear points marked automatically, all correct | 127 of 130 |
+| Clear points held for a teacher | 3 |
+| Wrong automatic decisions | 0 |
+| Deliberately hidden details held for a teacher | 5 of 5 |
+| Papers fully marked without review | 9 of 15 |
+| Clear diagram points resolved | 29 of 32 |
+| Crosses within 5 mm of the error, all deductions | 25 of 38 |
+| Crosses within 5 mm, deductions with a reference area | 25 of 32 |
+| Model requests and time | 112 requests in 63 s |
+| Estimated model cost | USD 0.055, about USD 0.37 per 100 short papers |
+
+The cost uses the prices entered for the run, USD 0.10 per million input tokens and
+USD 0.50 per million output tokens. Distances are measured on the virtual A4 page
+against approximate reference areas. They are not physical pen accuracy. The same
+papers were used during development, so these figures are not an unseen test.
 
 ![Controlled replay of paper D showing two ticks, an error beside the receiver and a margin cross](docs/images/pen-diagram.png)
 
-In the practice ZIP, open **Watch-the-pen.html** for an offline replay. Choose paper D,
-then **Jump to diagram**. Watch the mark for the delivery tube and the separate cross by
-the upright receiver. Select any of the 20 points to see its approved criterion. The six
-PDFs and replay use controlled test inputs. [Read the results and limits](TEST-REPORT.md).
-
-On newly marked named papers, Luna reports the location of supporting handwriting,
-calculations and drawing features in each answer crop. Margin checks agreement between
-reads, verifies the crop against the scan and looks for space beside the detail. Each
-one-mark criterion gets its own decision. When no safe target exists, the mark belongs
-in the margin or the virtual plan is held. A missing answer has no invented location.
+In the Chemistry practice ZIP, open **Watch-the-pen.html** for an offline replay. Choose
+paper D, then **Jump to diagram**. Select any of the 20 points to see its approved
+criterion. The six PDFs and replay use controlled test inputs.
+[Read the results and limits](TEST-REPORT.md).
 
 **For the previous six-paper pilot**, close the old server and run
 `Locate-Existing.cmd` in a fresh extraction before opening the new dashboard. This
@@ -44,7 +91,7 @@ build the frontend first with `npm ci` and `npm run build` inside `frontend/`.
 
 In **Scans → Paper stack**, approve automatic marking for the exam before upload. Up to four
 questions from one script can run concurrently. Two reads check the original pixels. Selected
-answers get a third check. Open **Points to review** for disagreements and unreadable answers.
+answers, including every drawing or figure question, get a third check. Open **Points to review** for disagreements and unreadable answers.
 The teacher can change carried marks. Missing scans, unsafe crops, dependent scores or provider
 failures may require more review. Results stay private until release.
 
@@ -185,6 +232,22 @@ Optional **student access from home** serves the signed-in student's released wo
 over HTTPS from the school box. It needs school internet, DNS and a reachable public
 address. Staff screens, the model, SMB and printer ports remain private.
 [Configure home access →](docs/WINDOWS_SCHOOL_SETUP.md#optional-student-access-from-home)
+
+## Current limitations
+
+- **Real handwriting is untested.** All automated tests and the v8 live run use synthetic
+  papers. Accuracy on students' own handwriting has not been measured.
+- **Crosses often fall back to the margin.** In the v8 run, 13 of 38 crosses were not
+  within 5 mm of the error. Most went to the margin because the readings did not agree on
+  one word. One cross beside the work landed 9.75 mm from the error.
+- **Teacher review remains.** Six of the 15 practice papers still needed a teacher. Three
+  clear points were held for review in addition to the five hidden details.
+- **Confidence is an estimate.** The model reports its own confidence. Readings from the
+  same model can share a mistake.
+- **Cloud marking leaves the school.** GPT-6 Luna receives cropped answers and the marking
+  guide. It needs internet, an OpenAI project key and billing.
+- **The F100C1 is a simulator.** It plans strokes on scanned pages. No physical pen,
+  feeder or printer is driven, and nothing has been calibrated on hardware.
 
 ## Get started on Windows
 

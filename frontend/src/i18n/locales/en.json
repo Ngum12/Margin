@@ -1303,8 +1303,15 @@
     "verifyMaster": "Assign scan {{page}} from batch #{{batch}} to {{student}} for {{exam}} and re-mark if needed?"
   },
   "verify": {
+    "expand": "Show completed points",
+    "collapse": "Hide completed points",
+    "hidden": "Check the original for covered work before scoring an omission.",
+    "geometry": "Trace the disputed feature and compare its position with the guide.",
+    "zoomed": "A magnified detail was included in the check.",
+    "ambiguous": "Ambiguous diagram",
+    "spatial": "Diagram check",
     "parallel": "Up to {{limit}} questions at once",
-    "stats": "{{verified}} points verified · {{extra}} points checked three times",
+    "stats": "{{verified}} points verified · {{extra}} points checked at least three times",
     "check": "Points to review · {{number}}",
     "point": "Point {{number}}",
     "split": "Scores disagree",
@@ -1315,8 +1322,16 @@
     "verified": "Verified",
     "read": "Read {{number}}",
     "decide": "Check the original and select a mark. This point stays open until you decide.",
-    "explain": "Two readings per question. Zeros, omissions and some borderline answers get a third check. Processing continues while you review.",
-    "policy": "For newly issued, named papers, Margin can confirm points supported by matching marks and at least {{threshold}}% confidence on every check. Whole zeros and omissions require a third check. Unreadable work and conflicting marks wait for you. No return until all points are resolved."
+    "explain": "Two readings per question. Drawings and reference figures get a third visual check before automatic approval. Zeros, omissions and borderline cases can also trigger another check. Marking continues during review.",
+    "policy": "New named papers require matching marks. A clear one-mark diagram feature can receive up to two more checks when all readings award credit but confidence varies. At least three readings must reach {{threshold}}% for diagram credit and every check must agree. Hidden or disputed work stays open. Automatic return waits for all points.",
+    "penWord": "Pen: beside the written word the readings agreed on.",
+    "penPhrase": "Pen: beside the short phrase the readings agreed on.",
+    "penDetail": "Pen: beside the detail the readings agreed on.",
+    "penAbsent": "Pen: question margin. No single written detail shows this deduction.",
+    "penStale": "Pen: question margin. The scan no longer matches the reading.",
+    "penDisagree": "Pen: question margin. The readings did not agree on one word.",
+    "penSpace": "Pen: question margin. There is no clear space beside the detail.",
+    "penMargin": "Pen: question margin."
   },
   "stack": {
     "changed": "The marking model changed. Automatic confirmation is paused. Check the new model and approve the return method again for future scripts.",

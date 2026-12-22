@@ -1022,7 +1022,16 @@ def script_review(db: Session, actor: User, script_id: int) -> ScriptReviewOut:
             points.append(
                 ReviewPointOut(
                     verification=VerificationOut.model_validate(
-                        {key: d.verification[key] for key in ("status", "checks")}
+                        {
+                            key: d.verification.get(key, False if key == "extra_view" else None)
+                            for key in (
+                                "status",
+                                "checks",
+                                "spatial_evidence",
+                                "risk",
+                                "extra_view",
+                            )
+                        }
                     )
                     if d and d.verification
                     else None,

@@ -416,11 +416,18 @@ def transcribe_page(
 
 
 def _cloud_call(
-    settings: Settings, spec: ExamSpec, images: list[bytes], figure: bool
+    settings: Settings,
+    spec: ExamSpec,
+    images: list[bytes],
+    figure: bool,
+    drawing: bool,
+    paired: bool = False,
 ) -> tuple[MarkingProposal, float]:
     start = time.monotonic()
     client = OpenAIClient(settings)
-    proposal = vision.assess_regions(settings, spec, client.model, client, images, figure)
+    proposal = vision.assess_regions(
+        settings, spec, client.model, client, images, figure, drawing=drawing, paired=paired
+    )
     return proposal, time.monotonic() - start
 
 
@@ -445,14 +452,22 @@ def _parallel_mark(
             )
         )
     )
-    queue = iter(q for q in spec.questions if not all(p.id in done for p in q.points))
     original = {q.id: q for q in exam.questions}
+    remaining = [q for q in spec.questions if not all(p.id in done for p in q.points)]
+    if settings.openai_parallel_questions > 1:
+        remaining.sort(
+            key=lambda q: (
+                not (original[q.id].answer_space == "drawing" or original[q.id].figure_path)
+            )
+        )
+    queue = iter(remaining)
     total = len(spec.questions)
     complete = sum(all(p.id in done for p in q.points) for q in spec.questions)
     failed = False
     outage: ModelUnavailableError | None = None
     pending: set[Future[tuple[MarkingProposal, float]]] = set()
     limit = settings.openai_parallel_questions
+    paired_ids = {q.id for q in remaining[: max(0, limit - len(remaining))]}
     with ThreadPoolExecutor(max_workers=limit, thread_name_prefix="margin-marker") as pool:
         while True:
             while not outage and len(pending) < limit:
@@ -475,6 +490,8 @@ def _parallel_mark(
                         ExamSpec(spec.subject, (item,)),
                         images,
                         bool(question.figure_path),
+                        question.answer_space == "drawing",
+                        item.id in paired_ids,
                     )
                 )
             if not pending:

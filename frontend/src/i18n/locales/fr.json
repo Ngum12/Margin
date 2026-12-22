@@ -1303,8 +1303,15 @@
     "verifyMaster": "Associer le scan {{page}} du lot n° {{batch}} à {{student}} pour {{exam}} et recorriger si nécessaire ?"
   },
   "verify": {
+    "expand": "Afficher les points traités",
+    "collapse": "Masquer les points traités",
+    "hidden": "Vérifiez si une partie de la réponse est masquée avant de conclure à un oubli.",
+    "geometry": "Vérifiez le tracé et comparez sa position au barème.",
+    "zoomed": "La vérification inclut un détail agrandi.",
+    "ambiguous": "Schéma ambigu",
+    "spatial": "Vérification du schéma",
     "parallel": "Jusqu’à {{limit}} questions en parallèle",
-    "stats": "{{verified}} points vérifiés · {{extra}} points contrôlés trois fois",
+    "stats": "{{verified}} points vérifiés · {{extra}} points contrôlés au moins trois fois",
     "check": "Points à vérifier · {{number}}",
     "point": "Point {{number}}",
     "split": "Notes différentes",
@@ -1315,8 +1322,16 @@
     "verified": "Vérifié",
     "read": "Lecture {{number}}",
     "decide": "Consultez la copie originale et choisissez une note. Ce point reste ouvert en attendant votre décision.",
-    "explain": "Deux lectures par question. Une troisième lecture contrôle les zéros, les omissions et certains cas limites. La correction continue pendant votre vérification.",
-    "policy": "Pour les nouvelles copies nominatives, Margin peut valider les points dont les notes concordent avec au moins {{threshold}} % de confiance à chaque lecture. Un zéro à une question ou une omission exige une troisième lecture. Vous vérifiez les passages illisibles et les notes divergentes avant tout retour."
+    "explain": "Deux lectures par question. Une troisième lecture vérifie les dessins et les figures de référence avant validation automatique. Les zéros, les omissions et certains cas limites peuvent aussi déclencher une nouvelle lecture. La correction continue pendant votre vérification.",
+    "policy": "Les notes doivent concorder sur les nouvelles copies nominatives. Si toutes les lectures accordent le point sur un schéma clair mais que leur confiance varie, deux contrôles supplémentaires sont possibles. Trois lectures au moins doivent atteindre {{threshold}} % pour ce point. Les éléments masqués ou contestés restent à vérifier avant le retour automatique.",
+    "penWord": "Stylo : à côté du mot écrit retenu par les lectures.",
+    "penPhrase": "Stylo : à côté de la courte expression retenue par les lectures.",
+    "penDetail": "Stylo : à côté du détail retenu par les lectures.",
+    "penAbsent": "Stylo : marge de la question. Aucun détail écrit ne montre cette déduction.",
+    "penStale": "Stylo : marge de la question. Le scan ne correspond plus à la lecture.",
+    "penDisagree": "Stylo : marge de la question. Les lectures ne désignent pas le même mot.",
+    "penSpace": "Stylo : marge de la question. Pas d’espace libre à côté du détail.",
+    "penMargin": "Stylo : marge de la question."
   },
   "stack": {
     "changed": "Le modèle a changé. La confirmation automatique est suspendue. Vérifiez le nouveau modèle puis approuvez à nouveau le mode de restitution pour les prochaines copies.",

@@ -157,6 +157,7 @@ class RedPenMarkOut(ApiModel):
     pending: bool
     evidence_aligned: bool = False
     placement: str = ""
+    reason: str = ""
 
 
 class RedPenCommentOut(ApiModel):
