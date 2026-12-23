@@ -130,12 +130,26 @@ class VerificationCheck(ApiModel):
     confidence: float
 
 
+class ComponentOut(ApiModel):
+    """v9: one independently assessable drawn part, as the audit reading observed it."""
+
+    name: str
+    needed: bool
+    visibility: str
+    meets: str
+    connectivity: str
+    confidence: float
+
+
 class VerificationOut(ApiModel):
     risk: str | None = None
     extra_view: bool = False
     spatial_evidence: str | None = None
     status: str
     checks: list[VerificationCheck]
+    # v9: why the point is held, in the teacher's terms; None when verified.
+    hold_reason: str | None = None
+    components: list[ComponentOut] = Field(default_factory=list)
 
 
 class ReviewPointOut(ApiModel):

@@ -525,6 +525,8 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
                             "point": point.id,
                             "position": point.position,
                             "reason": row.verification.get("status", "unreadable"),
+                            # v9: the real cause, in the teacher's terms.
+                            "cause": verification.hold_reason(row.verification),
                         }
                     )
     counts = {
@@ -625,6 +627,10 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
         if reason:
             counts["review"] += 1
             flags.append({"id": s.id, "code": s.student.code, "reason": reason, "label": label})
+    # v9: return stages for confirmed scripts. Confirmation, return and release stay separate.
+    counts["returned"] = counts["printed"]
+    counts["ready_to_return"] = max(0, counts["ready"] - counts["printed"] - counts["printing"])
+    counts["points_pending"] = checks["pending"]
     unplaced = (
         db.scalar(
             select(func.count())

@@ -5,7 +5,7 @@ import io
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +32,7 @@ from app.ai.validation import marker_schema_for, point_key
 from app.clock import utcnow
 from app.config import Settings
 from app.db.models import AnswerSheet, ErrorCategory, Exam, PageState, PaperBox, Question, Script
-from app.services import diagram, verification
+from app.services import diagram, verification, visual_features
 from app.services.box_reading import _mapping
 from app.sheets.tokens import parse_payload
 
@@ -46,6 +46,7 @@ CLOUD_VERSIONS = {
     "openai-box-v5",
     "openai-box-v6",
     "openai-box-v7",
+    "openai-box-v8",
     CLOUD_VERSION,
 }
 IMAGE_VERSIONS = {VERSION, *CLOUD_VERSIONS}
@@ -230,6 +231,7 @@ VISUAL_CHECK = (
     "Use contradicted for visible errors or incomplete work. If two readings of an edge "
     "or label remain plausible, use "
     "ambiguous even when one reading seems more likely. Never infer hidden lines. "
+    + visual_features.COMPONENT_PROMPT
 )
 
 
@@ -299,7 +301,14 @@ def located_schema(q: QuestionSpec, *, audit: bool = False) -> dict[str, Any]:
                 "enum": ["supported", "contradicted", "absent", "ambiguous"],
             }
             field["properties"]["risk"] = {"type": "string", "enum": list(RISKS)}
-            field["required"].extend(["relation", "risk"])
+            # v9: independently assessable parts. A hidden part blocks only what needs it.
+            field["properties"]["components"] = {
+                "type": "array",
+                "items": visual_features.COMPONENT_ITEM,
+                "minItems": 1,
+                "maxItems": 6,
+            }
+            field["required"].extend(["relation", "risk", "components"])
     if audit:
         for p in q.points:
             if diagram.contact_rule(p.description):
@@ -365,6 +374,7 @@ class Observation(BaseModel):
     contact_path: str | None = None
     relation: str | None = None
     risk: str | None = None
+    components: object = None  # v9 parts; malformed parts are ignored, never credited
     target: object = None  # malformed coordinates never change an otherwise valid grade
 
 
@@ -374,8 +384,10 @@ class Reading(BaseModel):
 
 
 def guard(obs: Observation, rule: str, full: bool, patch: bool) -> str | None:
-    if obs.risk != "clear":
-        return obs.risk
+    parts = visual_features.parse_components(obs.components)
+    risk = visual_features.component_risk(str(obs.risk), parts, full)
+    if risk != "clear":
+        return risk
     if diagram.contact_rule(rule):
         if obs.contact_path == "obscured":
             return "occluded"
@@ -527,6 +539,7 @@ def assess_regions(
 
     visual = drawing or figure
     audit_notes: dict[int, tuple[str | None, str, str | None]] = {}
+    audit_parts: dict[int, list[dict[str, Any]]] = {}
 
     third: dict[int, PointProposal] = {}
     dense = bool(
@@ -589,6 +602,15 @@ def assess_regions(
                             note += " [Observed sides in rule order: " + item.observed_sides + "]"
                         if risk == "occluded" and item.risk == "clear":
                             note += " [Dense ink may conceal the missing detail.]"
+                        parts = visual_features.parse_components(item.components)
+                        if parts is not None:
+                            audit_parts[point.point_id] = [asdict(f) for f in parts]
+                            spare = [
+                                f.name for f in parts if not f.needed and f.visibility == "hidden"
+                            ]
+                            if risk == "clear" and item.risk == "occluded" and spare:
+                                note += " [Hidden part not needed by this criterion: "
+                                note += ", ".join(spare) + ". Not credited.]"
                         audit_notes[point.point_id] = (item.relation, note, risk)
                 for point, rule in zip(result, scope.points, strict=True):
                     if point.error_category == ErrorCategory.TRANSCRIPTION_UNCERTAIN:
@@ -687,6 +709,8 @@ def assess_regions(
                         trace["status"] = "ambiguous"
                         trace["relation"] = "ambiguous"
                         trace.pop("anchor", None)
+                if p.point_id in audit_parts:
+                    trace["components"] = audit_parts[p.point_id]
             if trace is not None and visual and len(images) == 1 and p.point_id in third:
                 verification.diagram_anchor(
                     trace, [first[i].target, second[i].target, third[p.point_id].target]
@@ -698,12 +722,22 @@ def assess_regions(
                     group.append(third[p.point_id])
                 verification.compact_error(trace, [a.target for a in group])
             if trace is not None and len(images) == 1 and not figure:
+                readers = [first[i], second[i]] + (
+                    [third[p.point_id]] if p.point_id in third else []
+                )
                 verification.refine_error(
                     trace,
-                    [first[i].target, second[i].target]
-                    + ([third[p.point_id].target] if p.point_id in third else []),
+                    [r.target for r in readers],
                     p.evidence,
+                    [r.evidence for r in readers],
                 )
+                if drawing and p.point_id in third:
+                    # v9: a drawn error located by ink connectivity, not by permille spread.
+                    verification.feature_candidate(
+                        trace,
+                        [r.target for r in readers],
+                        relation=diagram.pair(q.points[i].description) is not None,
+                    )
             if trace is not None and (anchor := trace.get("anchor")):
                 index = anchor["region"] - 1
                 if index < len(images) - int(figure):

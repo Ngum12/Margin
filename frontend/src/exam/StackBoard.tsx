@@ -19,6 +19,9 @@ type Board = {
     printing: number;
     review: number;
     failed: number;
+    returned?: number;
+    ready_to_return?: number;
+    points_pending?: number;
   };
   pen?: PenRow[];
   mode: Mode;
@@ -38,6 +41,7 @@ type Board = {
     point: number;
     position: number;
     reason: string;
+    cause?: string | null;
   }[];
   policy_changed?: boolean;
   watching: boolean;
@@ -97,10 +101,23 @@ export function StackBoard({ examId }: { examId: number }) {
           {t("stack.changed")}
         </p>
       )}
-      <div className="stack-stats">
-        {(["received", "processing", "review", "ready", "printed"] as const).map((k) => (
-          <div key={k} className={k === "review" && c.review ? "stack-alert" : ""}>
-            <strong>{c[k]}</strong>
+      <h3 className="stack-group">{t("stack.scripts")}</h3>
+      <div className="stack-stats" aria-label={t("stack.scripts")}>
+        {(
+          [
+            ["received", c.received],
+            ["processing", c.processing],
+            ["review", c.review],
+            ["readyToReturn", c.ready_to_return ?? c.ready],
+            ["returned", c.returned ?? c.printed],
+            ["recoverable", c.failed],
+          ] as const
+        ).map(([k, value]) => (
+          <div
+            key={k}
+            className={(k === "review" || k === "recoverable") && value ? "stack-alert" : ""}
+          >
+            <strong>{value}</strong>
             <span>{t("stack." + k)}</span>
           </div>
         ))}
@@ -138,6 +155,15 @@ export function StackBoard({ examId }: { examId: number }) {
                 })}
               </span>
             </div>
+            <div className="stack-line">
+              <strong>{t("stack.points")}</strong>
+              <span>
+                {t("stack.pointsLine", {
+                  verified: board.verification.verified,
+                  pending: board.verification.pending,
+                })}
+              </span>
+            </div>
             {board.attention?.length ? (
               <div className="luna-items">
                 <strong>{t("verify.check", { number: board.attention.length })}</strong>
@@ -159,7 +185,9 @@ export function StackBoard({ examId }: { examId: number }) {
                         {item.code} · {item.label} ·{" "}
                         {t("verify.point", { number: item.position + 1 })}
                       </strong>
-                      <span>{t("verify." + item.reason)}</span>
+                      <span>
+                        {item.cause ? t("holdCause." + item.cause) : t("verify." + item.reason)}
+                      </span>
                     </Link>
                   ))}
                 </div>

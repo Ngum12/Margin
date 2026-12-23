@@ -171,15 +171,39 @@ def segment(gray: Image.Image, px_per_mm: float) -> list[Row]:
 _QUOTE = re.compile(r"[\"“«„]\s*([^\"“”«»„\n]{1,80}?)\s*[\"”»“]")
 
 
+def phrase_words(text: str) -> int:
+    """Written glyph groups in one quoted text. Operators such as "=" count separately."""
+    words = [t for t in text.split() if re.search(r"\w", t)]
+    operators = [t for t in text.split() if not re.search(r"\w", t)]
+    return max(1, min(MAX_PHRASE, len(words) + len(operators)))
+
+
+def quotes(evidence: str) -> list[str]:
+    """Every quoted student text in one reading's evidence, in order (at most six)."""
+    return [m.strip() for m in _QUOTE.findall(evidence) if m.strip()][:6]
+
+
 def quoted_words(evidence: str) -> int:
     """Words in the first quoted student text, the token the deduction is about."""
     match = _QUOTE.search(evidence)
-    if not match:
-        return 1
-    words = [t for t in match.group(1).split() if re.search(r"\w", t)]
-    # Operators such as "=" or "/" are written as separate glyph groups.
-    operators = [t for t in match.group(1).split() if not re.search(r"\w", t)]
-    return max(1, min(MAX_PHRASE, len(words) + len(operators)))
+    return phrase_words(match.group(1)) if match else 1
+
+
+def span_supported(span: int, hit: int, quoted: list[list[str]]) -> bool:
+    """v9: a multi-word span must be named by the readings themselves.
+
+    Either one reading quotes a phrase of exactly that many words, or every reading quotes
+    a single, different word and together they hit each word of the span. A span shorter
+    than the quoted phrase is ambiguous: the readings disagree on where that phrase starts.
+    """
+    if span == 1:
+        return True
+    if span in {phrase_words(q) for qs in quoted for q in qs}:
+        return True
+    if quoted and all(len(qs) == 1 and phrase_words(qs[0]) == 1 for qs in quoted):
+        distinct = {qs[0].casefold().strip(".,;:!?'\u2019") for qs in quoted}
+        return len(distinct) == span == hit
+    return False
 
 
 def locate(
@@ -189,8 +213,13 @@ def locate(
     quote: int,
     *,
     max_phrase_px: float | None = None,
+    quoted: list[list[str]] | None = None,
 ) -> Located:
-    """Agree on one written token from independent read coordinates, or refuse."""
+    """Agree on one written token from independent read coordinates, or refuse.
+
+    ``quoted`` holds the quoted texts of each reading. Without it the span must not exceed
+    ``quote`` words, the v8 rule kept for earlier traces.
+    """
     w, h = size
     if len(reads) < 2:
         return Located(None, "none", "single_read")
@@ -220,7 +249,13 @@ def locate(
     first = min(j for _, j in chosen)
     last = max(j for _, j in chosen)
     span = last - first + 1
-    if span > quote:
+    if quoted is not None:
+        if not span_supported(span, len({j for _, j in chosen}), quoted):
+            longest = max([quote, *(phrase_words(q) for qs in quoted for q in qs)])
+            return Located(
+                None, "none", "reads_split_words" if span > longest else "span_contradicts_quote"
+            )
+    elif span > quote:
         return Located(None, "none", "reads_split_words")
     if span > MAX_RUN:
         return Located(None, "none", "phrase_too_long")
@@ -247,11 +282,24 @@ def locate(
     return Located(rect, kind, "agreed_" + kind, span, others)
 
 
-def locate_jpeg(raw: bytes, width_mm: float, reads: list[tuple[int, int]], quote: int) -> Located:
+def locate_jpeg(
+    raw: bytes,
+    width_mm: float,
+    reads: list[tuple[int, int]],
+    quote: int,
+    quoted: list[list[str]] | None = None,
+) -> Located:
     """Segment the exact crop bytes the readers saw. The scale comes from the issued box."""
     if width_mm <= 0:
         return Located(None, "none", "no_scale")
     with Image.open(io.BytesIO(raw)) as image:
         gray = image.convert("L")
     scale = gray.width / width_mm
-    return locate(segment(gray, scale), gray.size, reads, quote, max_phrase_px=PHRASE_MM * scale)
+    return locate(
+        segment(gray, scale),
+        gray.size,
+        reads,
+        quote,
+        max_phrase_px=PHRASE_MM * scale,
+        quoted=quoted,
+    )

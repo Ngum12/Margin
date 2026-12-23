@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -197,6 +198,21 @@ def test_positioned_papers(
                 (dest / f"{letter}.json").write_text(json.dumps(data))
             assert len(marks) == 20
             assert data["omitted"] == 0
+            # v9: a persistent per-criterion record, with no answer text or identity.
+            assert data["suppressed"] == []
+            assert data["frame"].startswith("upright page, mm from top left")
+            for page in data["pages"]:
+                reg = page["registration"]
+                assert set(reg) == {"sheet", "page_number", "token"}
+                assert len(reg["token"]) == 16
+            located = [m for m in marks if "reason" in m]
+            assert located
+            for m in located:
+                assert m["sign"] == m["kind"]
+                assert m["status"] == "verified"
+                assert re.fullmatch(r"[0-9a-f]{16}", m["evidence"])
+                assert len(m["target"]) == 2
+                assert m["placement"] in ("detail", "margin")
             assert len({m["point"] for m in marks}) == 20
             for label, expected in zip(practice.LABELS, CASES[letter][0].split(), strict=True):
                 group = [m for m in marks if m["label"] == label]
@@ -234,6 +250,20 @@ def test_positioned_papers(
     assert f100c1.tick(app.state.sessionmaker, cfg)
     assert f100c1.tick(app.state.sessionmaker, cfg)
     assert not f100c1.tick(app.state.sessionmaker, cfg)
+    # v9: a plan is stale once its page is no longer registered to the same sheet.
+    from app.db.models import AnswerSheet
+
+    plan_path = "/api/scripts/3/f100c1"
+    assert teacher.get(plan_path).status_code == 200
+    with app.state.sessionmaker() as db:
+        sheet = db.get_one(AnswerSheet, db.get_one(Script, 3).pages[0].answer_sheet_id)
+        original, sheet.token = sheet.token, "REPLACEDSHEETTOKEN"
+        db.commit()
+    assert teacher.get(plan_path).status_code == 409
+    with app.state.sessionmaker() as db:
+        db.get_one(AnswerSheet, sheet.id).token = original
+        db.commit()
+    assert teacher.get(plan_path).status_code == 200
 
 
 def test_targets_are_optional_and_conservative() -> None:

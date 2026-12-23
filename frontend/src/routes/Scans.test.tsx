@@ -503,3 +503,79 @@ it("links a cloud verification hold directly to the disputed point", async () =>
     "/exams/7/review/41?question=14&point=62",
   );
 });
+
+it("separates script counts from marking points and explains each hold (v9)", async () => {
+  const api = setup();
+  api.on("GET /api/exams/7/stack", [
+    200,
+    {
+      mode: "pdf",
+      cloud_model: "gpt-6-luna",
+      parallel_questions: 6,
+      verification: { verified: 40, rechecked: 6, pending: 2 },
+      attention: [
+        {
+          id: 41,
+          code: "EDGE01",
+          question: 14,
+          label: "1(a)",
+          position: 0,
+          point: 60,
+          reason: "ambiguous",
+          cause: "obscured_evidence",
+        },
+        {
+          id: 42,
+          code: "EDGE02",
+          question: 15,
+          label: "2(b)",
+          position: 1,
+          point: 64,
+          reason: "split",
+          cause: null,
+        },
+      ],
+      flags: [],
+      counts: {
+        received: 9,
+        processing: 2,
+        review: 2,
+        ready: 5,
+        automatic: 4,
+        printed: 3,
+        printing: 1,
+        failed: 1,
+        returned: 3,
+        ready_to_return: 1,
+        points_pending: 2,
+      },
+      local: true,
+      watching: false,
+      printer: true,
+      unplaced: 0,
+      inbox: 0,
+      threshold: 0.95,
+    },
+  ]);
+  renderApp("/exams/7/scans");
+  const panel = within(await screen.findByRole("region", { name: en.stack.title }));
+  const scripts = within(panel.getByLabelText(en.stack.scripts));
+  const expected: [string, string][] = [
+    [en.stack.received, "9"],
+    [en.stack.processing, "2"],
+    [en.stack.review, "2"],
+    [en.stack.readyToReturn, "1"],
+    [en.stack.returned, "3"],
+    [en.stack.recoverable, "1"],
+  ];
+  for (const [label, value] of expected) {
+    expect(scripts.getByText(label).previousSibling?.textContent).toBe(value);
+  }
+  expect(panel.getByText(en.stack.points)).toBeVisible();
+  expect(panel.getByText("40 verified · 2 waiting for a teacher")).toBeVisible();
+  expect(
+    panel.getByRole("link", { name: new RegExp("EDGE01.*" + en.holdCause.obscured_evidence) }),
+  ).toBeVisible();
+  // An older trace without a cause keeps its status label.
+  expect(panel.getByRole("link", { name: /EDGE02.*Scores disagree/ })).toBeVisible();
+});

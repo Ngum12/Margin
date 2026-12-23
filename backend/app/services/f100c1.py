@@ -13,7 +13,7 @@ from app.db.models.hardware import PenRun
 from app.errors import ConflictError
 from app.redpen.layout import Mark
 from app.redpen.plotter import Item, PenHoldError, Surface, check, score, sign
-from app.schemas.review import ReviewQuestionOut, ScriptReviewOut
+from app.schemas.review import ReviewPointOut, ReviewQuestionOut, ScriptReviewOut
 from app.services import audit, pen_position
 from app.services.access import get_visible_script, visible_exams
 from app.services.answer_sheets import readiness
@@ -22,9 +22,22 @@ from app.services.review import script_review
 from app.services.roster import eligible_student
 
 
+def _evidence(text: str) -> str:
+    """A digest, never the transcript: the plan holds no answer text or identity."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
 def symbols(
-    surface: Surface, q: ReviewQuestionOut, marks: list[Mark], anchor: Mark, end: float
+    surface: Surface,
+    q: ReviewQuestionOut,
+    marks: list[Mark],
+    anchor: Mark,
+    end: float,
+    suppressed: list[Item] | None = None,
 ) -> tuple[list[Item], int]:
+    """Signs for one question. v9: every sign records its criterion, decision, status,
+    evidence digest, intended centre, placement and the planner's reason; every sign that is
+    withheld is recorded in ``suppressed`` with its reason (pen up, nothing drawn)."""
     x, y = anchor.x * 210 - 5, anchor.y * 297
     check(q.points and anchor.text == f"{q.final_total}/{q.max_marks}")
     check(sum(p.max_marks for p in q.points) == q.max_marks)
@@ -32,6 +45,19 @@ def symbols(
     result = []
     omitted = 0
     earned = 0
+    held = suppressed if suppressed is not None else []
+
+    def record(p: ReviewPointOut, kind: str, reason: str) -> None:
+        held.append(
+            {
+                "point": p.id,
+                "decision": p.decision_id,
+                "criterion": p.position + 1,
+                "sign": kind,
+                "reason": reason,
+            }
+        )
+
     for p in q.points:
         n, full = p.final_marks, p.max_marks
         if not isinstance(n, int) or not isinstance(full, int) or not 0 <= n <= full or full <= 0:
@@ -64,6 +90,7 @@ def symbols(
             if not placed:
                 if kind == "cross":
                     omitted += 1
+                    record(p, kind, "unsafe_detail" if not allowed else "no_space")
                     continue
                 raise PenHoldError("penSpace")
             result.append(
@@ -73,6 +100,11 @@ def symbols(
                     "decision": p.decision_id,
                     "placement": raw.placement,
                     "criterion": p.position + 1,
+                    "sign": kind,
+                    "reason": raw.reason or raw.placement,
+                    "status": p.verification.status,
+                    "evidence": _evidence(p.evidence),
+                    "target": [round(centre[0], 2), round(centre[1], 2)],
                 }
             )
             continue
@@ -108,6 +140,7 @@ def symbols(
                 result.append({**cross, "point": p.id, "decision": p.decision_id})
             else:
                 omitted += 1
+                record(p, "cross", "not_exact" if not exact else "no_space")
     check(earned == q.final_total and earned <= q.max_marks)
     return [*result, number], omitted
 
@@ -172,6 +205,7 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
     seen: set[int] = set()
     output: list[Item] = []
     omitted = 0
+    suppressed: list[Item] = []
     for index, p in enumerate(pages):
         layout = ink.pages[p.id]
         check(layout.placed, "penLayout")
@@ -195,7 +229,7 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
             seen.add(qid)
             count += len(q.points)
             end = anchors[j + 1].y * 297 - 6 if j + 1 < len(anchors) else 276
-            group, skipped = symbols(surface, q, layout.marks, anchor, end)
+            group, skipped = symbols(surface, q, layout.marks, anchor, end, suppressed)
             items.extend(group)
             omitted += skipped
         check(count == sum(m.kind in ("tick", "cross", "partial") for m in layout.marks))
@@ -207,7 +241,22 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
                     surface, "", ink.total, t.x * 210 + len(t.text) * 1.5, t.y * 297, 40, total=True
                 )
             )
-        output.append({"id": p.id, "rotation": p.rotation, "sha": checksums[p.id], "items": items})
+        sheet = db.get_one(AnswerSheet, by_id[p.id].answer_sheet_id)
+        output.append(
+            {
+                "id": p.id,
+                "rotation": p.rotation,
+                "sha": checksums[p.id],
+                # v9: the registration identity this plan was drawn for. A re-paired page
+                # or a replaced sheet makes the plan stale.
+                "registration": {
+                    "sheet": sheet.id,
+                    "page_number": sheet.page_number,
+                    "token": hashlib.sha256(sheet.token.encode()).hexdigest()[:16],
+                },
+                "items": items,
+            }
+        )
     check(seen == set(questions))
     check(
         sum(m["kind"] == "tick" for page in output for m in page["items"])
@@ -220,8 +269,10 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
         "origin": "top-left",
         "paper": [210, 297],
         "pages": output,
+        "frame": "upright page, mm from top left, x right, y down",
         "total": ink.total,
         "omitted": omitted,
+        "suppressed": suppressed,
         "revision": signature(view),
     }
 
@@ -307,7 +358,11 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> bool:
             try:
                 fresh = signature(script_review(db, user, sid)) == plan["revision"]
                 paths = {p.id: settings.data_dir / p.image_path for p in current.pages}
-                if not fresh or not all(digest(paths[p["id"]]) == p["sha"] for p in plan["pages"]):
+                if (
+                    not fresh
+                    or not all(digest(paths[p["id"]]) == p["sha"] for p in plan["pages"])
+                    or not current_sheets(db, current, plan)
+                ):
                     reason, plan = "penChanged", {}
             except (OSError, KeyError):
                 reason, plan = "penFailed", {}
@@ -322,6 +377,24 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> bool:
         )
         db.commit()
         return True
+
+
+def current_sheets(db: Session, s: Script, plan: Item) -> bool:
+    """Every planned page is still paired with the same active sheet and token."""
+    by_id = {p.id: p for p in s.pages}
+    for entry in plan["pages"]:
+        reg = entry.get("registration")
+        page = by_id.get(entry["id"])
+        if reg is None or page is None or page.answer_sheet_id != reg["sheet"]:
+            return False
+        sheet = db.get(AnswerSheet, reg["sheet"])
+        if (
+            sheet is None
+            or not sheet.active
+            or hashlib.sha256(sheet.token.encode()).hexdigest()[:16] != reg["token"]
+        ):
+            return False
+    return True
 
 
 def read(db: Session, user: User, sid: int, root: Path) -> Item:
@@ -339,7 +412,9 @@ def read(db: Session, user: User, sid: int, root: Path) -> Item:
     ):
         paths = {p.id: root / p.image_path for p in s.pages}
         try:
-            if all(digest(paths[p["id"]]) == p["sha"] for p in run.plan["pages"]):
+            if all(
+                digest(paths[p["id"]]) == p["sha"] for p in run.plan["pages"]
+            ) and current_sheets(db, s, run.plan):
                 return run.plan
         except (OSError, KeyError):
             pass

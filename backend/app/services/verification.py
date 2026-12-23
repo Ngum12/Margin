@@ -7,9 +7,10 @@ from typing import Any
 
 from app.ai.types import PointProposal
 from app.db.models import ErrorCategory
+from app.services import handwriting
 
 CUTOFF = 0.95
-VERSION = "openai-box-v8"
+VERSION = "openai-box-v9"
 Reading = tuple[PointProposal, ...]
 
 
@@ -108,6 +109,44 @@ def _point(group: tuple[PointProposal, ...], zero: bool) -> PointProposal:
                 "y": round(sum(ys) / len(ys)),
             }
     return replace(chosen, confidence=min(p.confidence for p in group), verification=trace)
+
+
+HOLD_REASONS = (
+    "illegible_handwriting",
+    "obscured_evidence",
+    "contradictory_decisions",
+    "ambiguous_geometry",
+    "missing_information",
+    "low_confidence",
+    "cropping_problem",
+    "incomplete_model_response",
+)
+
+
+def hold_reason(trace: dict[str, Any] | None) -> str | None:
+    """v9: the real cause of a held point, for the teacher. Never changes the hold.
+
+    Spatial risk is the most specific cause and is reported first. Page registration,
+    identity and positioning are reported by the scan tray and the pen plan, not here.
+    """
+    if not trace or trace.get("status") == "verified":
+        return None
+    risk = trace.get("risk")
+    status = trace.get("status")
+    if risk == "occluded":
+        return "obscured_evidence"
+    if risk in ("competing_geometry", "unclear_label"):
+        return "ambiguous_geometry"
+    if risk == "incomplete_view":
+        return "cropping_problem"
+    return {
+        "unreadable": "illegible_handwriting",
+        "split": "contradictory_decisions",
+        "reason": "contradictory_decisions",
+        "confidence": "low_confidence",
+        "zero": "missing_information",
+        "ambiguous": "ambiguous_geometry",
+    }.get(str(status), "incomplete_model_response")
 
 
 def _extra(checks: list[dict[str, Any]]) -> int:
@@ -264,7 +303,52 @@ def diagram_anchor(trace: dict[str, Any], targets: list[tuple[int, int, int] | N
 EXPLICIT = ("conceptual_error", "language_expression")
 
 
-def word_candidate(trace: dict[str, Any], targets: list[tuple[int, int, int] | None]) -> None:
+def feature_candidate(
+    trace: dict[str, Any], targets: list[tuple[int, int, int] | None], *, relation: bool
+) -> None:
+    """v9: keep independent read coordinates for a drawn error, for the planner only.
+
+    The grade is already unanimous, confident and contradicted by the magnified audit. The
+    planner must resolve these reads to one inked feature in the crop. ``relation`` marks a
+    rule about two named features, whose error can be shown at either of them.
+    """
+    checks = trace.get("checks", [])
+    if (
+        "anchor" in trace
+        or trace.get("status") != "verified"
+        or trace.get("visual_audit") is not True
+        or trace.get("relation") != "contradicted"
+        or trace.get("risk") != "clear"
+        or trace.get("focused")
+        or len(checks) != 3
+        or len(targets) != 3
+        or not all(
+            c["marks"] == 0 and c["category"] in EXPLICIT and CUTOFF <= c["confidence"] <= 1
+            for c in checks
+        )
+    ):
+        return
+    reads = [(t[1], t[2]) for t in targets if t is not None and t[0] == 1]
+    if len(reads) < 2 or len(reads) != sum(t is not None for t in targets):
+        return
+    xs = sorted(x for x, _ in reads)
+    ys = sorted(y for _, y in reads)
+    trace["anchor"] = {
+        "region": 1,
+        "x": xs[(len(xs) - 1) // 2],
+        "y": ys[(len(ys) - 1) // 2],
+        "reads": [list(r) for r in reads],
+        "source": "reads",
+        "feature": True,
+        "relation_pair": relation,
+    }
+
+
+def word_candidate(
+    trace: dict[str, Any],
+    targets: list[tuple[int, int, int] | None],
+    notes: list[str] | None = None,
+) -> None:
     """v8: keep independent read coordinates for a written deduction, for the planner only.
 
     The grade is already settled by the checks. Category labels for an explicit error may
@@ -286,7 +370,10 @@ def word_candidate(trace: dict[str, Any], targets: list[tuple[int, int, int] | N
     ):
         return
     reads = []
-    for c, t in zip(checks, targets, strict=True):
+    quoted: list[list[str]] = []
+    if notes is not None and len(notes) != len(targets):
+        notes = None
+    for i, (c, t) in enumerate(zip(checks, targets, strict=True)):
         if c["category"] == "omitted":
             if t is not None:
                 return  # An omission cannot also point at written ink.
@@ -295,6 +382,8 @@ def word_candidate(trace: dict[str, Any], targets: list[tuple[int, int, int] | N
             if t[0] != 1:
                 return
             reads.append((t[1], t[2]))
+            if notes is not None:
+                quoted.append(handwriting.quotes(notes[i]))
     if len(reads) < 2 or sum(c["category"] in EXPLICIT for c in checks) * 2 <= len(checks):
         return
     xs = sorted(x for x, _ in reads)
@@ -308,15 +397,22 @@ def word_candidate(trace: dict[str, Any], targets: list[tuple[int, int, int] | N
         "reads": [list(r) for r in reads],
         "source": "reads",  # No consensus point. Only a pixel-agreed token may be used.
     }
+    if notes is not None:
+        # v9: each reading's own quotes. The planner needs them to check that a multi-word
+        # span is the phrase the readings named, not a neighbouring correct word.
+        trace["anchor"]["quotes"] = quoted
 
 
 def refine_error(
-    trace: dict[str, Any], targets: list[tuple[int, int, int] | None], evidence: str
+    trace: dict[str, Any],
+    targets: list[tuple[int, int, int] | None],
+    evidence: str,
+    notes: list[str] | None = None,
 ) -> None:
     """Keep score consensus separate from localization. Never fill in absent evidence."""
     _refine_v7(trace, targets, evidence)
     if "anchor" not in trace:
-        word_candidate(trace, targets)
+        word_candidate(trace, targets, notes)
 
 
 def _refine_v7(

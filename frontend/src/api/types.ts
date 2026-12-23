@@ -334,6 +334,17 @@ export interface ReviewPoint {
     extra_view?: boolean;
     status: string;
     checks: { marks: number | null; category: ErrorCategory; confidence: number }[];
+    /** v9: why the point is held, in the teacher’s terms. */
+    hold_reason?: string | null;
+    /** v9: independently assessable drawn parts from the audit reading. */
+    components?: {
+      name: string;
+      needed: boolean;
+      visibility: string;
+      meets: string;
+      connectivity: string;
+      confidence: number;
+    }[];
   } | null;
   teacher_only?: boolean;
   id: number;

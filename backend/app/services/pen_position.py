@@ -16,13 +16,13 @@ from PIL import Image
 from app.db.models import ErrorCategory, MarkDecision, PaperBox
 from app.redpen.layout import Mark, PageLayout
 from app.redpen.plotter import Point, Surface, shape
-from app.services import handwriting, vision
+from app.services import handwriting, vision, visual_features
 from app.services.box_reading import _mapping
 
 SCALE = 6
 # Trial envelope for point signs only. Allow for the 0.76 mm collision guard.
 SIGN_BORDER = 10.0
-POSITION_VERSION = 8
+POSITION_VERSION = 9
 ANGLES = (
     0,
     -45,
@@ -109,6 +109,18 @@ def _reads(target: dict[str, Any]) -> list[tuple[int, int]]:
             return []
         out.append((item[0], item[1]))
     return out
+
+
+def _quoted(target: dict[str, Any], evidence: str) -> list[list[str]]:
+    """Each reading's quotes, as stored by the v9 trace. Earlier traces use the evidence."""
+    value = target.get("quotes")
+    if (
+        isinstance(value, list)
+        and len(value) == len(target.get("reads") or [])
+        and all(isinstance(qs, list) and all(isinstance(q, str) for q in qs) for qs in value)
+    ):
+        return value
+    return [handwriting.quotes(evidence)]
 
 
 def _ink_bridge(surface: Surface, first: Point, last: Point) -> bool:
@@ -631,19 +643,37 @@ def position(
                 if fresh and not pos and not count and reads and m.kind == "cross":
                     # v8: resolve independent reads to one handwritten token in the
                     # exact crop the readers saw. Refusal keeps the cross in the margin.
-                    found = (
-                        handwriting.locate_jpeg(
+                    if box.kind != "drawing":
+                        found = handwriting.locate_jpeg(
                             hashes[key][1],
                             box.width_mm,
                             reads,
                             handwriting.quoted_words(d.evidence),
+                            _quoted(target, d.evidence),
                         )
-                        if box.kind != "drawing"
-                        else None
-                    )
-                    reason = found.reason if found else "drawing_needs_feature"
-                    if found and found.rect:
-                        pos = _beside(surface, image, mapping, box, m.kind, found)
+                        reason = found.reason
+                        if found.rect:
+                            pos = _beside(surface, image, mapping, box, m.kind, found)
+                    elif target.get("feature") is True:
+                        # v9: one inked feature agreed by connectivity in millimetres.
+                        feature = visual_features.locate_feature_jpeg(
+                            hashes[key][1],
+                            box.width_mm,
+                            reads,
+                            relation=target.get("relation_pair") is True,
+                        )
+                        reason = feature.reason
+                        if feature.centre:
+                            centre = _paper(
+                                image,
+                                mapping,
+                                box,
+                                feature.centre[0] / 1000,
+                                feature.centre[1] / 1000,
+                            )
+                            pos = _near(surface, image, mapping, box, m.kind, centre)
+                    else:
+                        reason = "drawing_needs_feature"
                 elif fresh and not pos:
                     reason = (
                         "invalid_geometry"
@@ -652,7 +682,7 @@ def position(
                         if _span_ok(target, m.kind, surface, image, mapping, box)
                         else "pixels_disagree"
                     )
-                if fresh and not pos and reason.startswith("agreed"):
+                if fresh and not pos and reason.startswith(("agreed", "relation")):
                     reason = "no_clear_space"
             aligned = bool(pos)
             if not pos:

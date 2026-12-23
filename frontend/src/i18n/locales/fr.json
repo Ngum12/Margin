@@ -1331,7 +1331,11 @@
     "penStale": "Stylo : marge de la question. Le scan ne correspond plus à la lecture.",
     "penDisagree": "Stylo : marge de la question. Les lectures ne désignent pas le même mot.",
     "penSpace": "Stylo : marge de la question. Pas d’espace libre à côté du détail.",
-    "penMargin": "Stylo : marge de la question."
+    "penMargin": "Stylo : marge de la question.",
+    "why": "Motif de la vérification",
+    "parts": "Éléments vérifiés",
+    "partNeeded": "requis",
+    "partSpare": "non requis, jamais crédité"
   },
   "stack": {
     "changed": "Le modèle a changé. La confirmation automatique est suspendue. Vérifiez le nouveau modèle puis approuvez à nouveau le mode de restitution pour les prochaines copies.",
@@ -1410,6 +1414,33 @@
     "visual": "Évaluation visuelle. Comparez les observations à la copie. [!] indique un désaccord.",
     "noVisual": "Pas de proposition visuelle fiable. Examinez la réponse.",
     "auto": "Automatique",
-    "guidance": "Prochaine étape conseillée"
+    "guidance": "Prochaine étape conseillée",
+    "scripts": "Copies",
+    "points": "Points du barème",
+    "readyToReturn": "Prêtes à rendre",
+    "returned": "Rendues",
+    "recoverable": "Échecs récupérables",
+    "pointsLine": "{{verified}} vérifiés · {{pending}} en attente d’un enseignant"
+  },
+  "holdCause": {
+    "illegible_handwriting": "L’écriture n’a pas pu être lue de façon fiable",
+    "obscured_evidence": "Une partie de la réponse est couverte ou masquée",
+    "contradictory_decisions": "Les lectures indépendantes divergent",
+    "ambiguous_geometry": "Le dessin peut se lire de deux façons",
+    "missing_information": "Un zéro demande une vérification indépendante de plus",
+    "low_confidence": "Les lectures concordent mais la confiance est sous le seuil",
+    "cropping_problem": "La zone de réponse est peut-être coupée",
+    "incomplete_model_response": "La réponse du modèle était incomplète"
+  },
+  "partVisibility": {
+    "visible": "visible",
+    "partial": "partiellement visible",
+    "hidden": "masqué",
+    "absent": "absent"
+  },
+  "partMeets": {
+    "yes": "conforme au barème",
+    "no": "non conforme au barème",
+    "unknown": "impossible à juger"
   }
 }

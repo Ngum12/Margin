@@ -58,7 +58,7 @@ from app.schemas.review import (
     TranscriptionVersionOut,
     VerificationOut,
 )
-from app.services import audit, coaching, jobs, transcripts, vision
+from app.services import audit, coaching, jobs, transcripts, verification, vision
 from app.services.access import get_visible_exam, get_visible_script
 from app.services.ai_marking import script_is_done
 from app.services.decisions import current_decisions, exam_questions
@@ -70,6 +70,7 @@ from app.services.uploads import get_visible_page
 # Review time (owner change 2): a heartbeat arrives every 30 s while the screen is in use.
 IDLE_GAP = timedelta(minutes=5)  # longer gaps are not counted as review time
 HEARTBEAT_MAX_SECONDS = 60.0  # at most this much is added per heartbeat
+COMPONENT_KEYS = ("name", "needed", "visibility", "meets", "connectivity", "confidence")
 
 # The order the "c" key cycles through, and the default for a fresh teacher decision.
 CATEGORY_ORDER = (
@@ -1023,14 +1024,22 @@ def script_review(db: Session, actor: User, script_id: int) -> ScriptReviewOut:
                 ReviewPointOut(
                     verification=VerificationOut.model_validate(
                         {
-                            key: d.verification.get(key, False if key == "extra_view" else None)
-                            for key in (
-                                "status",
-                                "checks",
-                                "spatial_evidence",
-                                "risk",
-                                "extra_view",
-                            )
+                            **{
+                                key: d.verification.get(key, False if key == "extra_view" else None)
+                                for key in (
+                                    "status",
+                                    "checks",
+                                    "spatial_evidence",
+                                    "risk",
+                                    "extra_view",
+                                )
+                            },
+                            "hold_reason": verification.hold_reason(d.verification),
+                            "components": [
+                                {k: c.get(k) for k in COMPONENT_KEYS}
+                                for c in d.verification.get("components") or []
+                                if isinstance(c, dict)
+                            ],
                         }
                     )
                     if d and d.verification

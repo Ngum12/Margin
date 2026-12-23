@@ -1331,7 +1331,11 @@
     "penStale": "Pen: question margin. The scan no longer matches the reading.",
     "penDisagree": "Pen: question margin. The readings did not agree on one word.",
     "penSpace": "Pen: question margin. There is no clear space beside the detail.",
-    "penMargin": "Pen: question margin."
+    "penMargin": "Pen: question margin.",
+    "why": "Why held",
+    "parts": "Parts checked",
+    "partNeeded": "needed",
+    "partSpare": "not needed, never credited"
   },
   "stack": {
     "changed": "The marking model changed. Automatic confirmation is paused. Check the new model and approve the return method again for future scripts.",
@@ -1410,6 +1414,33 @@
     "visual": "Image assessment. Compare the observations with the original. [!] means the two readings differ.",
     "noVisual": "No reliable image proposal. Inspect the answer before awarding marks.",
     "auto": "Automatic",
-    "guidance": "Suggested next step"
+    "guidance": "Suggested next step",
+    "scripts": "Scripts",
+    "points": "Marking points",
+    "readyToReturn": "Ready to return",
+    "returned": "Returned",
+    "recoverable": "Recoverable failures",
+    "pointsLine": "{{verified}} verified · {{pending}} waiting for a teacher"
+  },
+  "holdCause": {
+    "illegible_handwriting": "Handwriting could not be read reliably",
+    "obscured_evidence": "Part of the evidence is covered or hidden",
+    "contradictory_decisions": "Independent readings disagree",
+    "ambiguous_geometry": "The drawing can be read in two ways",
+    "missing_information": "A zero needs one more independent check",
+    "low_confidence": "Readings agree but confidence is below the threshold",
+    "cropping_problem": "The answer area may be cut off",
+    "incomplete_model_response": "The model reply was incomplete"
+  },
+  "partVisibility": {
+    "visible": "visible",
+    "partial": "partly visible",
+    "hidden": "hidden",
+    "absent": "absent"
+  },
+  "partMeets": {
+    "yes": "meets the guide",
+    "no": "does not meet the guide",
+    "unknown": "cannot be judged"
   }
 }

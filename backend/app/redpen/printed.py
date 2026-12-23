@@ -29,6 +29,18 @@ class PrintedAnswer:
     complete: bool = True
 
 
+@dataclass(frozen=True)
+class MappedAnswer:
+    """An answer box in registered page millimetres (origin top left)."""
+
+    question: QuestionMarks
+    left_mm: float
+    top_mm: float
+    height_mm: float
+    kind: str
+    complete: bool = True
+
+
 def _components(contrast: Image.Image) -> list[Rect]:
     """Small connected ink shapes in the printed label column."""
     h = contrast.height
@@ -339,23 +351,17 @@ def printed_layout(
     pending_total: bool = False,
 ) -> PageLayout:
     """Render only a coherent, ordered match. Otherwise fall back to the result summary."""
-    layout = PageLayout(placed=False)
     if not items or not 1.1 <= image.height / image.width <= 1.9:
-        return layout
+        return PageLayout(placed=False)
     h = round(WIDTH * image.height / image.width)
     gray = image.convert("L").resize((WIDTH, h))
     contrast = ImageChops.subtract(gray.filter(ImageFilter.GaussianBlur(6)), gray)
     ordered = sorted(items, key=lambda item: item.top_mm)
     boxes, scales = register(contrast, ordered)
     if not boxes:
-        return layout
-    ink = contrast.point(lambda v: 255 if v > 48 else 0)
-    strokes = ImageChops.darker(ink, ImageChops.offset(ink, 0, 2))
-    # Treat very dark borders and shadows as occupied, even on a uniform background.
-    ink = ImageChops.lighter(ink, gray.point(lambda v: 255 if v < 85 else 0))
-    note_ink = ImageChops.lighter(strokes, gray.point(lambda v: 255 if v < 85 else 0))
+        return PageLayout(placed=False)
+    spans: list[tuple[int, int, int]] = []
     for i, (item, box) in enumerate(zip(ordered, boxes, strict=True)):
-        q = item.question
         _, t, r, b = box
         scale = scales[min(i, len(scales) - 1)] if scales else h / 297
         start = round((t + b) / 2 + (item.prompt_mm - 2.6) * scale)
@@ -363,8 +369,62 @@ def printed_layout(
             round(start + item.height_mm * scale),
             boxes[i + 1][1] - 14 if i + 1 < len(boxes) else int(0.92 * h),
         )
-        if start < 0 or bottom - start < 16:
-            return PageLayout(placed=False)
+        spans.append((start, bottom, r))
+    return _place(gray, contrast, ordered, spans, total, pending_total)
+
+
+def mapped_layout(
+    image: Image.Image,
+    items: list[MappedAnswer],
+    mapping: tuple[complex, complex],
+    total: str | None = None,
+) -> PageLayout:
+    """v9: the same sign placement, with each answer box taken from the page's two codes
+    (pixel = a * mm + b) instead of from the printed labels. For papers whose boxes are
+    known in registered millimetres but whose printed prompts are not."""
+    if not items or not 1.1 <= image.height / image.width <= 1.9:
+        return PageLayout(placed=False)
+    a, b = mapping
+    h = round(WIDTH * image.height / image.width)
+    k = WIDTH / image.width
+    gray = image.convert("L").resize((WIDTH, h))
+    contrast = ImageChops.subtract(gray.filter(ImageFilter.GaussianBlur(6)), gray)
+    ordered = sorted(items, key=lambda item: item.top_mm)
+    spans: list[tuple[int, int, int]] = []
+    for i, item in enumerate(ordered):
+        top = b + a * complex(item.left_mm, item.top_mm)
+        foot = b + a * complex(item.left_mm, item.top_mm + item.height_mm)
+        start, bottom = round(top.imag * k), round(foot.imag * k)
+        if i + 1 < len(ordered):
+            following = b + a * complex(ordered[i + 1].left_mm, ordered[i + 1].top_mm)
+            bottom = min(bottom, round(following.imag * k) - 2)
+        spans.append((start, min(bottom, int(0.97 * h)), round(top.real * k) - 14))
+    printed = [
+        PrintedAnswer(item.question, item.top_mm, item.height_mm, item.kind, 2.6, item.complete)
+        for item in ordered
+    ]
+    return _place(gray, contrast, printed, spans, total, False)
+
+
+def _place(
+    gray: Image.Image,
+    contrast: Image.Image,
+    ordered: list[PrintedAnswer],
+    spans: list[tuple[int, int, int]],
+    total: str | None,
+    pending_total: bool,
+) -> PageLayout:
+    layout = PageLayout(placed=False)
+    h = gray.height
+    if any(start < 0 or bottom - start < 16 for start, bottom, _ in spans):
+        return layout
+    ink = contrast.point(lambda v: 255 if v > 48 else 0)
+    strokes = ImageChops.darker(ink, ImageChops.offset(ink, 0, 2))
+    # Treat very dark borders and shadows as occupied, even on a uniform background.
+    ink = ImageChops.lighter(ink, gray.point(lambda v: 255 if v < 85 else 0))
+    note_ink = ImageChops.lighter(strokes, gray.point(lambda v: 255 if v < 85 else 0))
+    for item, (start, bottom, r) in zip(ordered, spans, strict=True):
+        q = item.question
         rows = _rows(strokes, start, bottom) if item.kind != "drawing" else []
         y = min((rows[0][1] + rows[0][3]) // 2, rows[0][1] + 17) if rows else start + 23
         if q.score and item.complete:

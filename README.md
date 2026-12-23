@@ -13,6 +13,90 @@ It runs on the school computer in English and French.
 
 ![Virtual F100C1 replay showing five ticks, a cross for the wrong neutron count and the total on a fictional Chemistry paper](docs/images/virtual.png)
 
+## Why Margin
+
+Teachers in many schools mark large stacks of handwritten scripts by hand, across several
+subjects, often with little time for detailed feedback. Marks arrive late, consistency
+between markers is hard to check, and students rarely see exactly where they lost a point.
+
+Margin is a school-controlled marking assistant for that work. It runs on a school computer,
+keeps scans and records locally, and leaves every decision that matters with the teacher.
+It is under active development and has been tested only on synthetic and fictional papers.
+
+**How marking works**
+
+1. **The teacher sets the standard.** The teacher uploads questions and a marking guide, or
+   asks the local model for a draft, then edits and approves it. Nothing is marked against a
+   guide the teacher has not approved.
+2. **Papers and scans are matched.** Each issued page carries its own QR codes, so scans can
+   arrive in any order and are matched to the right student and question.
+3. **Each marking point is decided on its own.** The model proposes a decision for every
+   one-mark point, with the evidence it used. Independent readings must agree at 95%
+   confidence or more.
+4. **Drawings are checked part by part.** For diagrams, maps and graphs, a spatial check
+   lists the parts each point needs and whether they are visible.
+5. **Uncertain work goes to the teacher.** Disagreements, unreadable or hidden evidence and
+   low confidence are held for review, with the reason, while other papers continue.
+   Automatic confirmation happens only under a policy the teacher approves for that exam.
+6. **Ticks and crosses are placed on the page.** A virtual pen plans each tick or cross
+   beside the work it refers to, or in the margin when the place is not certain. The plans
+   can be reviewed before anything is drawn.
+7. **The teacher returns the work.** Confirmation, return and release to students are
+   separate teacher actions.
+
+## Margin v9: reason about diagram parts and keep pen plans current
+
+Margin v9 builds on v8. Each grading decision is still made first, separately from where the
+virtual pen draws it.
+
+- **Diagram parts.** For drawings, maps and graphs, the spatial check lists each part a
+  marking point needs. It reports whether the part is visible, partly hidden or hidden, and
+  whether it meets the requirement. A hidden part that the point needs holds the point. A
+  hidden part that it does not need no longer holds an independent visible feature. Parts
+  never override the 95% agreement rule or a disagreement between readings.
+- **A reason for every hold.** Each held point shows one cause: illegible handwriting,
+  obscured evidence, contradictory decisions, ambiguous geometry, missing information, low
+  confidence, a cropping problem or an incomplete model reply. The review card and the
+  dashboard show it in English and French.
+- **Tighter sign placement.** A cross goes beside a phrase only when the agreed words match
+  what the readings quoted. A drawing detail must touch ink, the readings must agree within
+  3 mm and the detail must be joined by ink. Otherwise the sign goes to the margin, and the
+  review screen says why.
+- **Pen plans that cannot go stale.** Each virtual pen plan records the page registration,
+  its coordinate frame, every criterion's sign and reason, and the signs it withheld. If the
+  sheet, the teacher's review or the planner changes, the plan is refused before anything is
+  drawn.
+- **Scripts and points counted apart.** The stack dashboard shows scripts received,
+  processing, in review, ready to return, returned and recoverable, separately from marking
+  points.
+
+### Results on a synthetic duplex benchmark (live model run, virtual pen)
+
+The maintainer ran GPT-6 Luna once on a frozen v9 build. The benchmark had 18 synthetic
+two-sided scripts in six subjects: 36 faces, 72 questions and 216 one-mark criteria, six of
+them deliberately hidden. The answers were synthetic, not students' handwriting, and strokes
+were planned on the virtual page only. The scripts, keys and raw results are kept outside
+this repository.
+
+| Measure | v9 live run |
+| --- | ---: |
+| Automatic decisions on clear criteria matching the proposed key | 205 of 206 |
+| Clear criteria decided automatically | 206 of 210 |
+| Clear criteria held for a teacher | 4 |
+| Wrong automatic decisions | 1 (a correct answer marked down) |
+| Deliberately hidden criteria held for a teacher | 6 of 6 |
+| Clear diagram criteria matching the key | 43 of 43 |
+| Scripts with a complete total | 10 of 18 (9 of the 10 matched exactly) |
+| Crosses within 5 mm of the error, deductions with a reference area | 37 of 54 |
+| Crosses within 5 mm of the error, all planned crosses | 37 of 66 |
+| Model requests and time | 172 requests in 210.5 s |
+| Estimated model cost | USD 0.104 for the batch, about USD 0.006 per script |
+
+This is one small synthetic sample, marked by one model family, with the prices entered for
+the run. The benchmark has now been used, so it is not an unseen test for later versions.
+These results do not show that Margin is ready for school use. The v8 figures below come
+from a different set of papers and are not directly comparable.
+
 ## Margin v8: decide the mark, then place the pen
 
 Margin v8 keeps each grading decision separate from where the virtual pen draws it.
@@ -233,15 +317,30 @@ over HTTPS from the school box. It needs school internet, DNS and a reachable pu
 address. Staff screens, the model, SMB and printer ports remain private.
 [Configure home access →](docs/WINDOWS_SCHOOL_SETUP.md#optional-student-access-from-home)
 
+## Development status
+
+| Area | Status |
+| --- | --- |
+| Registers, questions, marking guides, QR answer sheets and scan intake | Implemented and covered by automated tests |
+| Teacher approval of guides, review, confirmation, return and student release | Implemented |
+| Per-point AI marking with independent readings and teacher holds | Implemented. Accuracy measured on synthetic papers only |
+| Diagram part reasoning (v9) | Experimental. One synthetic benchmark |
+| Tick and cross placement beside the work | Experimental. Virtual page only, with a margin fallback |
+| Virtual F100C1: stroke plans, stale-plan refusal and replay | Implemented as a software simulator |
+| Physical F100C1 pen, feeding and flipping original papers, calibration | Planned. Not built or demonstrated |
+| Use with real students' handwriting in a school | Not validated. Pilot checks are required first |
+
 ## Current limitations
 
-- **Real handwriting is untested.** All automated tests and the v8 live run use synthetic
-  papers. Accuracy on students' own handwriting has not been measured.
-- **Crosses often fall back to the margin.** In the v8 run, 13 of 38 crosses were not
-  within 5 mm of the error. Most went to the margin because the readings did not agree on
-  one word. One cross beside the work landed 9.75 mm from the error.
-- **Teacher review remains.** Six of the 15 practice papers still needed a teacher. Three
-  clear points were held for review in addition to the five hidden details.
+- **Real handwriting is untested.** All automated tests and the v8 and v9 live runs use
+  synthetic papers. Accuracy on students' own handwriting has not been measured.
+- **Automatic marking can be wrong.** In the v9 benchmark, one clear criterion was marked
+  down although the answer was correct. Only confirmation policies that the school approves
+  may confirm a decision automatically.
+- **Crosses often miss the exact place.** In the v9 benchmark, 37 of 66 planned crosses
+  landed within 5 mm of the error. The others went to the margin or landed further away.
+- **Teacher review remains.** In the v9 benchmark, four clear criteria were held in addition
+  to the six hidden ones, and 8 of 18 scripts had no complete total without a teacher.
 - **Confidence is an estimate.** The model reports its own confidence. Readings from the
   same model can share a mistake.
 - **Cloud marking leaves the school.** GPT-6 Luna receives cropped answers and the marking
