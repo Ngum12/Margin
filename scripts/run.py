@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
+PRICES = ("MARGIN_OPENAI_PRICE_INPUT_USD_PER_MTOK", "MARGIN_OPENAI_PRICE_OUTPUT_USD_PER_MTOK")
 
 
 def _tool(name: str) -> str:
@@ -77,6 +78,9 @@ def _select_marker(env: dict[str, str], marker: str | None) -> None:
     env.update(
         MARGIN_AI_BACKEND="ollama", MARGIN_MARKING_PROVIDER="openai", MARGIN_OPENAI_MODEL=marker
     )
+    if not all(env.get(name) for name in PRICES):
+        print("Cloud marking stays locked until both prices are set: " + " and ".join(PRICES))
+    print("An administrator authorises the amount under Settings > AI Model & Spending.")
 
 
 def main() -> int:

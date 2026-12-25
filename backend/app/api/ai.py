@@ -9,7 +9,15 @@ from app.api.deps import AppSettings, CurrentUser, DbSession
 from app.db.models import ErrorCategory, TranscriptionSource
 from app.marks import from_half_marks
 from app.schemas.common import ApiModel
-from app.services import ai_marking, ai_progress, page_check, stacks, system_status, vision
+from app.services import (
+    ai_marking,
+    ai_progress,
+    budget,
+    page_check,
+    stacks,
+    system_status,
+    vision,
+)
 from app.services.access import get_visible_exam
 
 router = APIRouter(tags=["ai"])
@@ -35,6 +43,8 @@ class SystemStatusOut(ApiModel):
     marker_model: str
     marker_model_installed: bool
     marker_shutdown_date: date | None
+    # Why cloud marking can or cannot send work now (``budget.cloud_state``). No amounts.
+    cloud_state: str
 
 
 class AiStatusOut(ApiModel):
@@ -43,6 +53,8 @@ class AiStatusOut(ApiModel):
     jobs_queued: int
     jobs_running: int
     jobs_failed: int
+    # Queued jobs that wait for an administrator's action on cloud marking.
+    jobs_held: int
     system: SystemStatusOut
 
 
@@ -80,7 +92,8 @@ class AiResultsOut(ApiModel):
 
 
 def _system(db: DbSession, settings: AppSettings, *, direct: bool | None = None) -> SystemStatusOut:
-    model = system_status.model_server_status(settings)
+    cloud_state = budget.cloud_state(db, settings)
+    model = system_status.model_server_status(settings, cloud_state)
     return SystemStatusOut(
         direct_named=(settings.cloud_marking and settings.openai_direct_named)
         if direct is None
@@ -93,6 +106,7 @@ def _system(db: DbSession, settings: AppSettings, *, direct: bool | None = None)
         marker_model=settings.active_marker,
         marker_model_installed=model.marker_model_installed,
         marker_shutdown_date=model.marker_shutdown_date,
+        cloud_state=cloud_state,
     )
 
 
@@ -115,6 +129,7 @@ def status(exam_id: int, db: DbSession, user: CurrentUser, settings: AppSettings
         jobs_queued=result.jobs_queued,
         jobs_running=result.jobs_running,
         jobs_failed=result.jobs_failed,
+        jobs_held=result.jobs_held,
         system=_system(
             db, settings, direct=vision.direct_named(settings, get_visible_exam(db, user, exam_id))
         ),

@@ -579,3 +579,92 @@ it("separates script counts from marking points and explains each hold (v9)", as
   // An older trace without a cause keeps its status label.
   expect(panel.getByRole("link", { name: /EDGE02.*Scores disagree/ })).toBeVisible();
 });
+
+describe("stack headline state in English and French (v10.2)", () => {
+  const base = {
+    mode: "f100c1",
+    counts: {
+      received: 2,
+      processing: 0,
+      review: 0,
+      ready: 2,
+      automatic: 2,
+      printed: 0,
+      printing: 0,
+      failed: 0,
+    },
+    local: true,
+    watching: false,
+    printer: false,
+    unplaced: 0,
+    inbox: 0,
+    threshold: 0.95,
+  };
+  const cases: [string, object, keyof typeof en.stack.state][] = [
+    [
+      "processing",
+      { counts: { ...base.counts, processing: 1, ready: 1 }, flags: [] },
+      "processing",
+    ],
+    [
+      "evidence",
+      {
+        counts: { ...base.counts, ready: 1, review: 1 },
+        flags: [{ id: 5, code: "C03", reason: "continuation", label: "3" }],
+      },
+      "evidence",
+    ],
+    [
+      "action",
+      {
+        counts: { ...base.counts, ready: 1, review: 1 },
+        flags: [{ id: 5, code: "C04", reason: "uncertain", label: "1(c)" }],
+      },
+      "action",
+    ],
+    ["complete", { mode: "review", flags: [] }, "complete"],
+    [
+      "pen blocked",
+      {
+        flags: [{ id: 6, code: "C05", reason: "penSpace", label: "" }],
+        pen: [
+          { id: 6, code: "C05", state: "penSpace", revision: "r" },
+          { id: 7, code: "C06", state: "done", revision: "r" },
+        ],
+      },
+      "penBlocked",
+    ],
+    [
+      "virtual return",
+      {
+        flags: [],
+        pen: [
+          { id: 6, code: "C05", state: "done", revision: "r" },
+          { id: 7, code: "C06", state: "done", revision: "r" },
+        ],
+      },
+      "virtualReturned",
+    ],
+    [
+      "failure",
+      {
+        counts: { ...base.counts, ready: 1, review: 1, failed: 1 },
+        flags: [{ id: 8, code: "C07", reason: "failed", label: "" }],
+      },
+      "failure",
+    ],
+  ];
+  for (const language of ["en", "fr"] as const) {
+    const strings = language === "en" ? en : fr;
+    for (const [name, over, key] of cases) {
+      it(`${language}: ${name}`, async () => {
+        const api = setup(language);
+        api.on("GET /api/exams/7/stack", [200, { ...base, ...over }]);
+        renderApp("/exams/7/scans");
+        const panel = within(await screen.findByRole("region", { name: strings.stack.title }));
+        const status = panel.getByRole("status", { name: strings.stack.stateLabel });
+        expect(status).toHaveTextContent(strings.stack.state[key]);
+      });
+    }
+  }
+});

@@ -83,6 +83,14 @@ def _point(group: tuple[PointProposal, ...], zero: bool) -> PointProposal:
             for p in group
         ],
     }
+    if any(p.continued for p in group):
+        # v10.1 (G-D02-1): any read seeing a continuation note keeps the link open.
+        trace["continued"] = True
+    if any(p.method for p in group):
+        # v10.1 (G-D02-4): the student's own words, per read, never the model's explanation.
+        trace["student_text"] = [p.student_text for p in group]
+        if any(p.method == "other" for p in group):
+            trace["method"] = "other"
     if reason != "verified":
         return replace(
             chosen,
@@ -206,6 +214,12 @@ def resolve(
         return point
     relation, evidence, risk = note
     tr["focused"] = True
+    if follow.continued:
+        tr["continued"] = True
+    if follow.method:
+        tr["student_text"] = [*tr.get("student_text", []), follow.student_text]
+        if follow.method == "other":
+            tr["method"] = "other"
     tr["spatial_evidence"] = str(tr.get("spatial_evidence", "")) + " / " + evidence
     tr["checks"] = [
         *tr["checks"],

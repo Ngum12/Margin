@@ -16,7 +16,12 @@ import { ExportJobList } from "../exam/ExportJobs";
 import { minutesSeconds } from "../review/focus";
 import { nextSort, RETEACH_SHARE, sortRows, zeroShares } from "../results/table";
 import type { Sort, SortKey } from "../results/table";
-import { TestModelBadge, TestModelBanner } from "../review/ModelLabel";
+import {
+  SimulatedBadge,
+  SimulatedBanner,
+  TestModelBadge,
+  TestModelBanner,
+} from "../review/ModelLabel";
 
 /** Screen 8: class results and exports. Only confirmed scripts are ever exported. */
 export default function Results() {
@@ -84,6 +89,7 @@ function ExamResults({ examId }: { examId: number }) {
           </p>
         )}
         {data.test_model_count > 0 && <TestModelBanner count={data.test_model_count} />}
+        {(data.simulated_count ?? 0) > 0 && <SimulatedBanner count={data.simulated_count ?? 0} />}
         <ReviewTime data={data} />
         {data.rows.length === 0 ? (
           <p className="empty-state">{t("results.empty")}</p>
@@ -134,6 +140,12 @@ function ExamResults({ examId }: { examId: number }) {
                         <>
                           {" "}
                           <TestModelBadge />
+                        </>
+                      )}
+                      {row.simulated && (
+                        <>
+                          {" "}
+                          <SimulatedBadge />
                         </>
                       )}
                       {!row.confirmed && (

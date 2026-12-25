@@ -15,14 +15,15 @@ from PIL import Image
 
 from app.db.models import ErrorCategory, MarkDecision, PaperBox
 from app.redpen.layout import Mark, PageLayout
-from app.redpen.plotter import Point, Surface, shape
+from app.redpen.plotter import CLEARANCE_MM, Point, Surface, shape
 from app.services import handwriting, vision, visual_features
 from app.services.box_reading import _mapping
 
 SCALE = 6
-# Trial envelope for point signs only. Allow for the 0.76 mm collision guard.
+# Trial envelope for point signs only. Allow for the collision guard (CLEARANCE_MM).
 SIGN_BORDER = 10.0
-POSITION_VERSION = 9
+# v10.2: 1.0 mm round guard with faint ink; line-end crosses; strokes checked as stored.
+POSITION_VERSION = 11
 ANGLES = (
     0,
     -45,
@@ -242,6 +243,63 @@ def _formula_end(surface: Surface, centre: Point) -> Point | None:
     ):
         return None
     return ((a - 4 + runs[-1][1]) / SCALE + 2.95, y)
+
+
+def _line_end(
+    surface: Surface,
+    image: Image.Image,
+    mapping: tuple[complex, complex],
+    box: PaperBox,
+    kind: str,
+    centre: Point,
+) -> Point | None:
+    """v10.2: after the written run that holds the agreed location, on the same line.
+
+    Used only when no clear space was found around the location itself. The run is the ink
+    in a 3 mm band around the location, followed to the right until a blank of at least
+    3.5 mm (wider than a word space); it must be line-shaped (at most 6 mm of contiguous ink
+    at the location). The sign goes just after it, collision-checked and inside the answer box.
+    The page mask is local: no labels or expected locations enter here.
+    """
+    x, y = centre
+    u, v = round(x * SCALE), round(y * SCALE)
+    strip = surface.guard.crop((u - 12, v - 9, u + 361, v + 10))
+    profile = strip.getprojection()[0]
+    if not any(profile[:25]):
+        return None  # the location is not on written ink
+    last = None
+    gap = 0
+    for i, inked in enumerate(profile):
+        if inked:
+            last, gap = i, 0
+        elif last is not None:
+            gap += 1
+            if gap >= 21:
+                break
+    else:
+        return None  # the run does not end within 60 mm
+    if last is None:
+        return None
+    # A line of writing, not a block: the ink holding the location is at most 6 mm tall.
+    column = surface.guard.crop((u - 12, v - 48, u - 11 + last, v + 49)).getprojection()[1]
+    top = bottom = 48
+    while top > 0 and column[top - 1]:
+        top -= 1
+    while bottom < len(column) - 1 and column[bottom + 1]:
+        bottom += 1
+    if not column[48] or bottom - top + 1 > 36 or top == 0 or bottom == len(column) - 1:
+        return None
+    end = (u - 12 + last + 1) / SCALE
+    for offset in (0.3, 0.6, 1.0, 1.5, 2.0):
+        cx = end + CLEARANCE_MM + HALF[kind] + offset
+        if not SIGN_BORDER + 3.2 <= cx <= 210 - SIGN_BORDER - 3.2:
+            return None
+        for dy in (0.0, -0.5, 0.5, -1.0, 1.0):
+            if _inside(image, mapping, box, cx, y + dy) and surface.reserve(
+                shape(kind, "", cx, y + dy)
+            ):
+                return cx, y + dy
+    return None
 
 
 def _equation_left(
@@ -682,6 +740,11 @@ def position(
                         if _span_ok(target, m.kind, surface, image, mapping, box)
                         else "pixels_disagree"
                     )
+                    if reason == "no_clear_space" and m.kind == "cross" and box.kind != "drawing":
+                        centre = _paper(image, mapping, box, target["x"] / 1000, target["y"] / 1000)
+                        pos = _line_end(surface, image, mapping, box, m.kind, centre)
+                        if pos:
+                            reason = "line_end"
                 if fresh and not pos and reason.startswith(("agreed", "relation")):
                     reason = "no_clear_space"
             aligned = bool(pos)

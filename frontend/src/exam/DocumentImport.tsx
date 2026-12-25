@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { request } from "../api/client";
 import { api } from "../api/endpoints";
-import type { MarkSchemeInput } from "../api/types";
+import type { GuideSource, MarkSchemeInput } from "../api/types";
 import { ErrorMessage, Field } from "../components/ui";
 import { useLoad } from "../components/useLoad";
 
@@ -28,7 +28,8 @@ export function DocumentImport({
 }: {
   examId: number;
   editable: boolean;
-  onLoad: (scheme: MarkSchemeInput) => void;
+  /** Loads a parsed or generated draft into the editor. It never approves (v10). */
+  onLoad: (scheme: MarkSchemeInput, source: GuideSource) => void;
 }) {
   const { t } = useTranslation();
   const { state, reload } = useLoad(
@@ -206,7 +207,11 @@ export function DocumentImport({
             <button
               type="button"
               onClick={() => {
-                if (current.proposal) onLoad(current.proposal);
+                if (current.proposal)
+                  onLoad(
+                    current.proposal,
+                    current.kind === "scheme_draft" ? "generated" : "upload",
+                  );
               }}
             >
               {t("schemeImport.use")}
@@ -242,6 +247,7 @@ export function DocumentImport({
               void run(async () => {
                 onLoad(
                   await request<MarkSchemeInput>("GET", `/api/scheme-library/${String(entry.id)}`),
+                  "editor",
                 );
               })
             }

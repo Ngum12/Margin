@@ -10,7 +10,8 @@ three scripts uploaded and marked by the Mock models:
   mark on one point (rotation, undo and French scenarios);
 - CCCCCC: flagged for manual marking, no AI proposals.
 A second exam ("Mock exam 2") has AAAAAA's script uploaded but its pages not yet checked and no
-AI marking started: for the page-check and live-progress scenario.
+AI marking started: for the page-check and live-progress scenario. A third exam ("Guide
+walkthrough", v10) has a saved guide that no teacher has approved yet.
 Everything stays in a temporary folder on this computer; nothing is sent anywhere.
 """
 
@@ -36,7 +37,14 @@ from app.db.base import Base  # noqa: E402
 from app.db.models import MarkDecision, Page, Role, Script, Student  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.worker.runner import Worker  # noqa: E402
-from tests.factories import ApiUser, Factory, make_ready_exam, run_jobs, upload_pdf  # noqa: E402
+from tests.factories import (  # noqa: E402
+    ApiUser,
+    Factory,
+    complete_scheme,
+    make_ready_exam,
+    run_jobs,
+    upload_pdf,
+)
 from tests.scan_builder import ScanBuilder, answer_page, render_pdf_pages  # noqa: E402
 
 STUDENTS = (("AAAAAA", "Ama Fon"), ("BBBBBB", "Bih Ndi"), ("CCCCCC", None))
@@ -73,6 +81,13 @@ def seed(settings: Settings) -> None:
     teacher.post(f"/api/exams/{second['id']}/cover-sheets")
     covers2 = render_pdf_pages(teacher.get(f"/api/exams/{second['id']}/cover-sheets.pdf").content)
     upload_pdf(teacher, second["id"], ScanBuilder().add(covers2[0]).add(answer_page(7)).build())
+
+    # v10: a guide parsed from an upload and saved, never approved (the guide walkthrough).
+    draft = teacher.post(
+        "/api/exams",
+        json={"class_id": class_id, "subject_code": "chemistry", "title": "Guide walkthrough"},
+    ).json()
+    teacher.put(f"/api/exams/{draft['id']}/mark-scheme?source=upload", json=complete_scheme())
 
     with app.state.sessionmaker() as db:
         scripts = {

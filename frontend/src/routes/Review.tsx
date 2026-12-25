@@ -25,7 +25,7 @@ import { flatPoints, nextDeduction, step } from "../review/focus";
 import type { FlatPoint } from "../review/focus";
 import { actionForKey, activatesOnEnter, isTypingTarget, SHORTCUTS } from "../review/keyboard";
 import type { ReviewAction } from "../review/keyboard";
-import { ConfirmButton, ModelLabel, TestModelBanner } from "../review/ModelLabel";
+import { ConfirmButton, ModelLabel, SimulatedBanner, TestModelBanner } from "../review/ModelLabel";
 import { PageViewer } from "../review/PageViewer";
 import { useHeartbeat } from "../review/useHeartbeat";
 import { FIT, nextCategory, rotate, zoomIn, zoomOut } from "../review/viewer";
@@ -681,6 +681,7 @@ function ReviewScreen({
 
       <div className="desk-messages">
         {review.test_model && <TestModelBanner />}
+        {review.simulated && <SimulatedBanner />}
         {review.script.manual_reason && (
           <p className="notice notice-warning" role="status">
             {t("review.manualMarking")}{" "}

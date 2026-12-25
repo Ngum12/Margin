@@ -10,7 +10,7 @@ from app.config import Settings, get_settings
 from app.db.models import Exam, School, Script, ScriptStatus
 from app.db.models.hardware import PenRun
 from app.db.session import make_engine, make_sessionmaker
-from app.services import ai_marking, audit, decisions, stacks, vision
+from app.services import ai_marking, audit, budget, decisions, stacks, vision
 from practice import IDS, LABELS, ROOT
 
 
@@ -28,6 +28,13 @@ def locate(db: Session, cfg: Settings) -> None:
         or any(s.status != ScriptStatus.CONFIRMED for s in scripts)
     ):
         raise SystemExit("Use only an unreleased, fully confirmed six-paper practice copy.")
+    state = budget.cloud_state(db, cfg)
+    if state != "ready":
+        raise SystemExit(
+            f"Cloud marking cannot send requests now ({state}). Nothing was sent. Start the "
+            "dashboard with Start-Margin.cmd, open Settings, AI Model & Spending, and authorise "
+            "an amount. Then run this again."
+        )
     client = OpenAIClient(cfg)
     spec = ai_marking.exam_spec(exam, "cm_gce_ol", visual=True)
     for script in scripts:

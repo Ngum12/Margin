@@ -2,7 +2,7 @@ from typing import Literal
 
 from fastapi import APIRouter
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import or_, select
 
 from app.api.deps import AdminUser, AppSettings, CurrentUser, DbSession
@@ -167,7 +167,7 @@ def test_printer(db: DbSession, actor: AdminUser) -> dict[str, object]:
 
 
 @router.get("/intake")
-def intake(db: DbSession, actor: CurrentUser) -> dict[str, object]:
+def intake(db: DbSession, actor: CurrentUser, resolved: bool = False) -> dict[str, object]:
     query = (
         select(IntakePage)
         .join(ScanBatch)
@@ -175,6 +175,8 @@ def intake(db: DbSession, actor: CurrentUser) -> dict[str, object]:
             ScanBatch.school_id == actor.school_id,
             IntakePage.page_id.is_(None),
             IntakePage.discarded.is_(False),
+            # v10.1: verified or teacher-confirmed blank backs are kept but are not work.
+            IntakePage.disposition.is_not(None) if resolved else IntakePage.disposition.is_(None),
         )
     )
     if not actor.is_admin:
@@ -207,6 +209,8 @@ def intake(db: DbSession, actor: CurrentUser) -> dict[str, object]:
                 "suggested_student_id": p.suggested_student_id,
                 "identification_note": p.identification_note,
                 "answer_sheet_id": p.answer_sheet_id,
+                "reverse_of": p.reverse_of_id,
+                "disposition": p.disposition,
             }
             for p in pages
         ],
@@ -260,6 +264,33 @@ def assign_page(
         re_mark=body.re_mark,
         settings=settings,
     )
+    return Response(status_code=204)
+
+
+class BlankIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    blank: bool
+
+
+@router.post("/intake/{item_id}/blank", status_code=204)
+def blank_reverse(item_id: int, body: BlankIn, db: DbSession, actor: CurrentUser) -> Response:
+    """v10.1 (G-D02-2): the exam's teacher decides a held reverse. Reversible, audited."""
+    from app.services import reverses
+
+    item = db.get(IntakePage, item_id)
+    batch = db.get(ScanBatch, item.batch_id) if item else None
+    if (
+        not item
+        or not batch
+        or batch.school_id != actor.school_id
+        or item.page_id
+        or item.discarded
+        or item.reverse_of_id is None
+        or item.exam_id is None
+        or db.scalar(visible_exams(actor).where(Exam.id == item.exam_id)) is None
+    ):
+        raise NotFoundError("Page")
+    reverses.teacher_decision(db, actor, item, body.blank)
     return Response(status_code=204)
 
 
@@ -317,6 +348,9 @@ def feedback_download(script_id: int, db: DbSession, actor: CurrentUser) -> Resp
     exam = db.get(Exam, script.exam_id)
     if exam is None:
         raise NotFoundError("Exam")
+    from app.services.guide import require_current
+
+    require_current(db, exam, script)  # feedback follows the approved guide only (V10-G4)
     content = printing.feedback_pdf(
         db,
         script_results(db, exam, [script], with_pages=True),

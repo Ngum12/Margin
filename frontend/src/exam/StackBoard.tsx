@@ -2,9 +2,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { request } from "../api/client";
+import { CloudHold } from "../components/CloudSettings";
 import { ErrorMessage } from "../components/ui";
 import { useLoad } from "../components/useLoad";
+import { SimulatedBanner } from "../review/ModelLabel";
 import { PenConsole, type PenRow } from "./PenConsole";
+import { stackState } from "./stackState";
 import "./stack.css";
 
 const modes = ["review", "f100c1", "pdf", "full", "feedback"] as const;
@@ -44,6 +47,13 @@ type Board = {
     cause?: string | null;
   }[];
   policy_changed?: boolean;
+  // v10: one group for every script that waits on a teacher decision about the guide.
+  guide?: { state: string; next_action: string; scripts: number[]; follow_up: number[] };
+  // v10.1: one shared guide clarification per question whose method the guide does not cover.
+  clarify?: { question: string; scripts: number[] }[];
+  simulated?: number;
+  reverse_checks?: number;
+  cloud_held?: number;
   watching: boolean;
   printer: boolean;
   threshold: number;
@@ -85,6 +95,7 @@ export function StackBoard({ examId }: { examId: number }) {
     }
   }
   const percent = c.received ? Math.round((c.ready * 100) / c.received) : 0;
+  const headline = stackState(board);
   return (
     <section className="stack-board" aria-label={t("stack.title")}>
       <div className="stack-top">
@@ -96,6 +107,14 @@ export function StackBoard({ examId }: { examId: number }) {
         </div>
         <div className="stack-mode">{t("stack.modes." + board.mode)}</div>
       </div>
+      <p
+        role="status"
+        aria-label={t("stack.stateLabel")}
+        className={"stack-state stack-state-" + headline}
+      >
+        {t("stack.state." + headline)}
+      </p>
+      <CloudHold state={undefined} held={board.cloud_held} />
       {board.policy_changed && (
         <p role="status" className="notice notice-warning">
           {t("stack.changed")}
@@ -263,6 +282,28 @@ export function StackBoard({ examId }: { examId: number }) {
             )}
           </div>
         )}
+        {board.guide && board.guide.scripts.length > 0 && (
+          <div className="stack-guide" role="status">
+            <strong>{t("stack.guideGroup", { number: board.guide.scripts.length })}</strong>
+            <span>{t("guide.state." + board.guide.state)}</span>
+            <Link to={base}>{t("stack.guideOpen")}</Link>
+          </div>
+        )}
+        {(board.simulated ?? 0) > 0 && <SimulatedBanner count={board.simulated ?? 0} />}
+        {(board.reverse_checks ?? 0) > 0 && (
+          <div className="stack-guide" role="status">
+            <strong>{t("stack.reverseChecks", { number: board.reverse_checks })}</strong>
+            <Link to={base + "/scans"}>{t("stack.inspect")}</Link>
+          </div>
+        )}
+        {(board.clarify ?? []).map((c) => (
+          <div className="stack-guide" role="status" key={c.question}>
+            <strong>
+              {t("stack.clarifyGroup", { label: c.question, number: c.scripts.length })}
+            </strong>
+            <Link to={base}>{t("stack.guideOpen")}</Link>
+          </div>
+        ))}
         {board.flags.length > 0 && (
           <details className="stack-holds" open={board.flags.length <= 4}>
             <summary>{t("stack.holds", { number: board.flags.length })}</summary>
@@ -278,7 +319,7 @@ export function StackBoard({ examId }: { examId: number }) {
                       to={
                         f.reason === "printer"
                           ? "/settings"
-                          : f.reason === "pages"
+                          : ["pages", "continuation", "late_continuation"].includes(f.reason)
                             ? base + "/scans"
                             : base + "/review/" + String(f.id)
                       }

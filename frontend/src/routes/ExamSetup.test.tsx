@@ -46,7 +46,7 @@ describe("exam setup", () => {
 
   it("enables saving only after a change and sends whole marks", async () => {
     const api = setup();
-    api.on("PUT /api/exams/7/mark-scheme", (body) => {
+    api.on("PUT /api/exams/7/mark-scheme?source=editor", (body) => {
       const scheme = body as MarkSchemeInput;
       return [
         200,
@@ -84,6 +84,8 @@ describe("exam setup", () => {
       alternatives: [],
     });
     expect(await screen.findByText(en.editor.saved)).toBeInTheDocument();
+    // Saving is not approval.
+    expect(api.calls.some((c) => c.path.includes("/guide/approve"))).toBe(false);
   });
 
   it("blocks saving and explains a duplicate label", async () => {
@@ -100,18 +102,122 @@ describe("exam setup", () => {
     expect(screen.getAllByText(/is already used by question 1/).length).toBeGreaterThan(0);
   });
 
-  it("does not allow marking ready with unsaved changes", async () => {
+  it("does not allow approving the guide with unsaved changes", async () => {
     setup();
     const user = userEvent.setup();
     renderApp("/exams/7");
 
-    const ready = await screen.findByRole("button", { name: en.editor.markReady });
-    expect(ready).toBeEnabled();
+    const approve = await screen.findByRole("button", { name: en.guide.approve });
+    expect(approve).toBeDisabled(); // the teacher has not confirmed the review yet
+    await user.click(screen.getByRole("checkbox", { name: en.guide.reviewed }));
+    expect(approve).toBeEnabled();
 
     await user.type(screen.getByDisplayValue("Malleable"), " metal");
 
-    expect(ready).toBeDisabled();
+    expect(approve).toBeDisabled();
     expect(screen.getByText(en.editor.unsaved)).toBeInTheDocument();
+    expect(screen.getByText(en.guide.saveFirst)).toBeInTheDocument();
+  });
+
+  it("approves exactly the digest it was shown", async () => {
+    const api = setup();
+    const approved = examDetail({ status: "ready" });
+    api.on("POST /api/exams/7/guide/approve", [
+      200,
+      { exam: approved, remarked_script_ids: [], follow_up_script_ids: [], adopted_decisions: 0 },
+    ]);
+    const user = userEvent.setup();
+    renderApp("/exams/7");
+
+    expect(await screen.findByText(en.guide.state.draft)).toBeInTheDocument();
+    expect(screen.getByText(en.guide.neverApproves)).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: en.guide.reviewed }));
+    await user.click(screen.getByRole("button", { name: en.guide.approve }));
+
+    expect(await screen.findByText(en.guide.approved)).toBeInTheDocument();
+    const call = api.calls.find((c) => c.path === "/api/exams/7/guide/approve");
+    expect(call?.body).toEqual({ digest: approved.guide.digest });
+    expect(screen.getByText(en.guide.state.approved)).toBeInTheDocument();
+  });
+
+  it("shows a refused stale approval instead of approving", async () => {
+    const api = setup();
+    api.on("POST /api/exams/7/guide/approve", [409, { code: "guide.digest_mismatch" }]);
+    const user = userEvent.setup();
+    renderApp("/exams/7");
+
+    await user.click(await screen.findByRole("checkbox", { name: en.guide.reviewed }));
+    await user.click(screen.getByRole("button", { name: en.guide.approve }));
+
+    expect(await screen.findByText(en.errors.guide.digest_mismatch)).toHaveAttribute(
+      "role",
+      "alert",
+    );
+    expect(screen.getByText(en.guide.state.draft)).toBeInTheDocument();
+  });
+
+  it("shows a pending clarification beside the approved guide in French", async () => {
+    const api = setup("fr");
+    const base = examDetail({ status: "marking" });
+    const pendingScheme = {
+      questions: base.questions.map((q) => ({
+        ...q,
+        points: q.points.map((p, i) =>
+          i === 1 ? { ...p, alternatives: ["peut être martelé"] } : p,
+        ),
+      })),
+    };
+    api.on("GET /api/exams/7", [
+      200,
+      {
+        ...base,
+        guide: {
+          ...base.guide,
+          state: "clarification_pending",
+          next_action: "approve_clarification",
+          digest: "b".repeat(64),
+          pending: { ...base.guide.approved, number: 2, approved_at: null, approved_by: null },
+          pending_scheme: pendingScheme,
+        },
+      },
+    ]);
+    api.on("DELETE /api/exams/7/guide/clarification", [200, base]);
+    const user = userEvent.setup();
+    renderApp("/exams/7");
+
+    expect(await screen.findByText(fr.guide.state.clarification_pending)).toBeInTheDocument();
+    expect(screen.getByText(fr.guide.pendingTitle.replace("{{number}}", "2"))).toBeInTheDocument();
+    expect(screen.getByText(`${fr.guide.changedPoint}:`, { exact: false })).toBeInTheDocument();
+    const approve = screen.getByRole("button", { name: fr.guide.approveClarification });
+    expect(approve).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: fr.guide.withdraw }));
+    expect(await screen.findByText(fr.guide.state.approved)).toBeInTheDocument();
+  });
+
+  it("asks for an explicit decision on confirmed scripts after a clarification", async () => {
+    const api = setup();
+    const base = examDetail({ status: "reviewing" });
+    api.on("GET /api/exams/7", [
+      200,
+      {
+        ...base,
+        guide: { ...base.guide, next_action: "follow_up", follow_up_script_ids: [41] },
+      },
+    ]);
+    api.on("POST /api/scripts/41/guide/accept", [200, { ok: true }]);
+    const user = userEvent.setup();
+    renderApp("/exams/7");
+
+    expect(await screen.findByText(en.guide.followUpTitle)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open script 41" })).toHaveAttribute(
+      "href",
+      "/exams/7/review/41",
+    );
+    api.on("GET /api/exams/7", [200, base]);
+    await user.click(screen.getByRole("button", { name: en.guide.accept }));
+    await waitFor(() => {
+      expect(api.calls.some((c) => c.path === "/api/scripts/41/guide/accept")).toBe(true);
+    });
   });
 
   it("shows validation problems in French", async () => {

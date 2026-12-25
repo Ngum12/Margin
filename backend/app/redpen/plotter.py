@@ -5,11 +5,23 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw
 
 type Point = tuple[float, float]
 type Lines = list[list[Point]]
 type Item = dict[str, Any]
+
+# v10.2 (D02 R3): the collision guard is the pen's nominal half-width (0.4 mm) plus the
+# registration allowance between a plan and the paper (0.5 mm), plus one mask cell rounded up
+# (0.1 mm). v10 and v10.1 used 0.76 mm, which let strokes pass within 0.77-0.96 mm of student
+# ink. Plans carry no measured pen width, so the nominal value is an assumption.
+PEN_HALF_WIDTH_MM = 0.4
+REGISTRATION_MM = 0.5
+CLEARANCE_MM = 1.0
+# Grey below which a pixel is ink. Faint handwriting edges and pencil (grey 92-170) are ink as
+# well when they are not part of the printed sheet; see Surface.
+DARK_INK = 92
+FAINT_INK = 170
 
 # Numeric stroke font from Margin's original F100C1 simulator.
 GLYPHS: dict[str, list[list[float] | None]] = {
@@ -148,39 +160,79 @@ class Surface:
     def __init__(self, image: Image.Image):
         check(abs(image.height / image.width - 297 / 210) < 0.095, "penLayout")
         gray = image.convert("L").resize((1260, 1782))
-        # Same 6 pixels/mm mask and minimum clearance as the virtual device.
-        occupied = gray.point(lambda v: 255 if v < 92 else 0)
+        # Same 6 pixels/mm mask as the virtual device. ``ink`` (dark ink and sharp edges) drives
+        # the placement heuristics; ``guard`` adds faint ink and is what a stroke may not touch.
+        occupied = gray.point(lambda v: 255 if v < DARK_INK else 0)
         for dx, dy in ((6, 0), (-6, 0), (0, 6), (0, -6)):
             delta = ImageChops.subtract(ImageChops.offset(gray, dx, dy), gray)
             occupied = ImageChops.lighter(occupied, delta.point(lambda v: 255 if v > 49 else 0))
         self.ink = occupied
+        # v10.2: light handwriting, pencil and antialiased glyph edges are ink too. Printed
+        # rules and grids on issued sheets are lighter than FAINT_INK.
+        self.guard = ImageChops.lighter(occupied, gray.point(lambda v: 255 if v < FAINT_INK else 0))
         self.used: list[tuple[float, float, float, float]] = []
 
-    def reserve(self, paths: Lines) -> bool:
+    def clear(self, paths: Lines) -> bool:
+        """True when no ink lies within CLEARANCE_MM of the stroke centrelines (the pen's
+        footprint plus registration allowance, drawn round as the pen moves)."""
         xs = [x for line in paths for x, _ in line]
         ys = [y for line in paths for _, y in line]
-        a, b, c, d = min(xs) - 0.76, min(ys) - 0.76, max(xs) + 0.76, max(ys) + 0.76
+        m = CLEARANCE_MM
+        box = (
+            math.floor(6 * (min(xs) - m)) - 1,
+            math.floor(6 * (min(ys) - m)) - 1,
+            math.ceil(6 * (max(xs) + m)) + 2,
+            math.ceil(6 * (max(ys) + m)) + 2,
+        )
+        crop = self.guard.crop(box)
+        if not crop.getbbox():
+            return True
+        mask = Image.new("L", crop.size, 0)
+        draw = ImageDraw.Draw(mask)
+        r = 6 * m + 0.5  # whole mask cells, rounded outwards
+        for line in paths:
+            pts = [(6 * x - box[0], 6 * y - box[1]) for x, y in line]
+            if len(pts) > 1:
+                draw.line(pts, fill=255, width=math.ceil(2 * r))
+            for u, v in pts:
+                draw.ellipse([u - r, v - r, u + r, v + r], fill=255)
+        return not ImageChops.multiply(crop, mask).getbbox()
+
+    def reserve(self, paths: Lines) -> bool:
+        """Claim the strokes if they are clear. They are judged as a plan stores them, so every
+        caller (planner probes and the final plan) reaches the same verdict for one stroke."""
+        paths = stored(paths)
+        xs = [x for line in paths for x, _ in line]
+        ys = [y for line in paths for _, y in line]
+        m = CLEARANCE_MM
+        a, b, c, d = min(xs) - m, min(ys) - m, max(xs) + m, max(ys) + m
         if a < 4 or b < 4 or c > 206 or d > 281:
             return False
         if any(a < r and c > left and b < bottom and d > t for left, t, r, bottom in self.used):
             return False
-        box = math.floor(6 * a), math.floor(6 * b), math.ceil(6 * c) + 1, math.ceil(6 * d) + 1
-        if self.ink.crop(box).getbbox():
+        if not self.clear(paths):
             return False
         self.used.append((a, b, c, d))
         return True
 
     def place(self, kind: str, label: str, text: str, positions: Iterable[Point]) -> Item | None:
         for x, y in positions:
-            lines = shape(kind, text, x, y)
+            # v10.2: check exactly the stored (rounded) strokes, so a stored plan always
+            # passes this guard again; rounding afterwards could move a stroke onto ink.
+            lines = stored(shape(kind, text, x, y))
             if self.reserve(lines):
                 return {
                     "kind": kind,
                     "label": label,
                     "text": text,
-                    "lines": [[[round(a, 3), round(b, 3)] for a, b in line] for line in lines],
+                    "lines": [[[a, b] for a, b in line] for line in lines],
                 }
         return None
+
+
+def stored(lines: Lines) -> Lines:
+    """Strokes as a plan stores them (0.001 mm)."""
+    return [[(round(a, 3), round(b, 3)) for a, b in line] for line in lines]
 
 
 def offsets(span: int) -> list[int]:

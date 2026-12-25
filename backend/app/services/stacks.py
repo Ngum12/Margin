@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.ai.validation import evidence_is_quoted
@@ -34,13 +34,22 @@ from app.db.models import (
 )
 from app.db.models.hardware import PenRun
 from app.errors import ConflictError
-from app.services import audit, jobs, transcripts, verification, vision
+from app.services import (
+    answer_notation,
+    audit,
+    continuation,
+    evidence_rules,
+    jobs,
+    transcripts,
+    verification,
+    vision,
+)
 from app.services.access import get_visible_exam, visible_exams
 from app.services.ai_marking import mark_key, transcribe_key
 from app.services.answer_sheets import readiness
 from app.services.decisions import current_decisions
 from app.services.pen_position import POSITION_VERSION
-from app.services.provenance import test_model_scripts
+from app.services.provenance import simulated_scripts, test_model_scripts
 from app.services.roster import eligible_student
 from app.services.scoring import score_question
 
@@ -145,12 +154,16 @@ def verified(d: MarkDecision, *, extra: bool = False, spatial: bool = False) -> 
     )
 
 
-def _carry_verified(db: Session, exam: Exam, script: Script, rows: Decisions) -> None:
-    """Only prepare clear, independent points. No confirmation, output or release."""
+def _carry_verified(
+    db: Session, exam: Exam, script: Script, rows: Decisions, skip: set[int] | None = None
+) -> None:
+    """Only prepare clear, independent points. No confirmation, output or release.
+    ``skip``: questions whose evidence may still be incomplete are never prepared."""
     saved = []
     for q in exam.questions:
         if (
-            q.groups
+            (skip and q.id in skip)
+            or q.groups
             or "[?]" in q.prompt_text
             or any((p.rules or {}).get("depends_on") or "[?]" in p.description for p in q.points)
         ):
@@ -190,12 +203,18 @@ def _carry_verified(db: Session, exam: Exam, script: Script, rows: Decisions) ->
         )
 
 
-def concern(exam: Exam, script: Script, rows: Decisions) -> tuple[str, str] | None:
-    """The same reasons drive the live board and the worker."""
+def concern(
+    exam: Exam, script: Script, rows: Decisions, waiting: dict[int, str] | None = None
+) -> tuple[str, str] | None:
+    """The same reasons drive the live board and the worker. ``waiting``: questions whose
+    evidence may be incomplete (continuation.pending); they are held, never scored as zero."""
     if script.manual_reason:
         return "manual", ""
     if not exam.questions:
         return "missing", ""
+    for q in exam.questions:
+        if waiting and q.id in waiting:
+            return "continuation", q.label
     for q in exam.questions:
         if "[?]" in q.prompt_text or any("[?]" in point.description for point in q.points):
             return "rules", q.label
@@ -246,6 +265,30 @@ def concern(exam: Exam, script: Script, rows: Decisions) -> tuple[str, str] | No
                 d.prompt_version == vision.VERSION
             ):
                 return "visual", q.label
+            # v10: a reading that could change this criterion's mark (a decimal sign, a digit,
+            # a unit operator...) is the teacher's call, however confident the model is.
+            # v10.1 (G-D02-4): judged on the student's own words, never on the guide's.
+            if evidence_rules.critical(
+                d.verification, d.evidence, p.description, list(p.alternatives)
+            ):
+                return "notation", q.label
+            # v10.1 (G-D02-4): a different method is the guide's to settle, never Margin's.
+            if evidence_rules.out_of_guide(d.verification):
+                return "clarification", q.label
+            if (d.proposed_half_marks or 0) < p.half_marks:
+                # v10: the guide, not the model, decides whether a missing unit costs a mark.
+                if answer_notation.unit_rule(d.evidence, p.description, list(p.alternatives)):
+                    return "unit", q.label
+                # v10.1: a penalty needs direct evidence and an explicit approved criterion.
+                issue = evidence_rules.deduction_issue(
+                    d.verification,
+                    d.evidence,
+                    d.error_category.value if d.error_category else None,
+                    p.description,
+                    list(p.alternatives),
+                )
+                if issue:
+                    return issue, q.label
     return None
 
 
@@ -256,7 +299,7 @@ def grounded(
         script.status != ScriptStatus.AI_MARKED
         or script.reviewed_at
         or script.reopen_reason
-        or script.ai_run
+        or not continuation.system_runs_only(db, script, identity_links=True)
         or not eligible_student(exam, script.student)
         or test_model_scripts(db, [script.id])
         or readiness(db, exam.id, script.student_id) != ([], False)
@@ -276,6 +319,16 @@ def grounded(
         if page.state != PageState.ASSIGNED:
             continue
         sheet = db.get(AnswerSheet, page.answer_sheet_id) if page.answer_sheet_id else None
+        if (
+            sheet
+            and sheet.continues
+            and sheet.active
+            and sheet.exam_id == exam.id
+            and sheet.student_id == script.student_id
+            and not page.is_cover
+            and not page.rotated_after_transcription
+        ):
+            continue  # v10.1: a linked continuation, read with its own questions only
         if (
             not sheet
             or not sheet.active
@@ -347,11 +400,28 @@ def queue_return(db: Session, exam: Exam, script: Script) -> None:
         or policy["mode"] not in ("full", "feedback")
         or not script.confirmed_at
         or script.reopen_reason
-        or script.ai_run
+        or not continuation.system_runs_only(db, script)
     ):
         return
     actor = _operator(db, exam, script)
     if not actor or test_model_scripts(db, [script.id]):
+        return
+    from app.services.guide import script_is_current
+
+    if not script_is_current(db, exam, script):
+        audit.record(
+            db, actor=None, entity_type="script", entity_id=script.id, action="return_held_guide"
+        )
+        return
+    # v10.1: a simulated result stays in the simulated store, visibly labelled.
+    if simulated_scripts(db, [script.id]):
+        audit.record(
+            db,
+            actor=None,
+            entity_type="script",
+            entity_id=script.id,
+            action="return_held_simulated",
+        )
         return
     key = f"stack-{script.id}-{script.confirmed_at.isoformat()}"
     try:
@@ -376,6 +446,11 @@ def finish(db: Session, exam: Exam, script: Script, settings: Settings) -> None:
         settings.openai_model if settings.cloud_marking else None
     ):
         return
+    from app.services.guide import script_is_current
+
+    # Automatic confirmation only under the approved guide, never on mixed revisions.
+    if not script_is_current(db, exam, script):
+        return
     rows = current_decisions(db, [script.id])
     if settings.cloud_marking and (
         (exam.stack_policy or {}).get("verification") != vision.CLOUD_VERSION
@@ -387,13 +462,52 @@ def finish(db: Session, exam: Exam, script: Script, settings: Settings) -> None:
         or len({d.model_version for d in rows.values()}) != 1
     ):
         return
+    # v10.1 (G-D02-1): an answer that continues elsewhere first gets its sheet, if identified.
+    if continuation.reconcile(db, exam, script, rows, settings):
+        return
     if not grounded(db, exam, script, rows, direct=vision.direct_named(settings, exam)):
         return
-    if concern(exam, script, rows):
-        if settings.cloud_marking and not script.manual_reason:
-            _carry_verified(db, exam, script, rows)
+    waiting = continuation.pending(db, exam, script, rows)
+    other = concern(exam, script, rows)
+    # v10.2: a continuation the teacher placed sends the script to the teacher (v10.1 rule);
+    # its clear, verified points are prepared so only open points need a decision.
+    teacher = continuation.teacher_linked(db, script)
+    if waiting and not continuation.held_for_evidence(db, script):
+        audit.record(
+            db,
+            actor=None,
+            entity_type="script",
+            entity_id=script.id,
+            action="stack_pending_evidence",
+            new_value={
+                "ai_run": script.ai_run,
+                "questions": {str(k): v for k, v in sorted(waiting.items())},
+            },
+        )
+    if other or waiting or teacher:
+        # A script held only for pending evidence keeps its proposals untouched so that it
+        # can still be confirmed once the evidence is complete (revisit).
+        if (other or teacher) and settings.cloud_marking and not script.manual_reason:
+            _carry_verified(db, exam, script, rows, skip=set(waiting))
         return
     now = utcnow()
+    # Compare-and-set: of two finalisers (or a finaliser and a teacher), exactly one wins.
+    won = db.execute(
+        update(Script)
+        .where(
+            Script.id == script.id,
+            Script.status == ScriptStatus.AI_MARKED,
+            Script.ai_run == script.ai_run,
+            Script.confirmed_at.is_(None),
+            Script.reviewed_at.is_(None),
+        )
+        .values(status=ScriptStatus.CONFIRMED, confirmed_at=now, automatic=True)
+        .execution_options(synchronize_session=False)
+    )
+    if won.rowcount != 1:  # type: ignore[attr-defined]
+        db.refresh(script)
+        return
+    db.refresh(script)
     for q in exam.questions:
         for point in q.points:
             decision = rows[script.id, point.id]
@@ -551,6 +665,13 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
         for sid in j.script_ids
     }
 
+    from app.services import guide as guide_contract
+
+    guide_state = guide_contract.state_of(db, exam)
+    paused = guide_state.state != "approved"
+    follow_up = set(guide_state.follow_up)
+    waiting_on_guide: list[int] = []
+
     pen = []
     runs = (
         {
@@ -573,9 +694,20 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
     for s in scripts:
         label = ""
         reason = ""
+        if s.id in follow_up or (paused and s.status != ScriptStatus.CONFIRMED):
+            # One teacher decision on the guide covers every affected script (v10). They are
+            # held in a single group, not as separate per-script problems.
+            waiting_on_guide.append(s.id)
+            if s.status == ScriptStatus.CONFIRMED and s.confirmed_at:
+                counts["ready"] += 1
+            continue
         if s.status == ScriptStatus.CONFIRMED and s.confirmed_at:
             counts["ready"] += 1
             counts["automatic"] += int(s.automatic)
+            if readiness(db, exam.id, s.student_id) != ([], False):
+                # v10.1: a sheet for this student arrived after confirmation. Output is
+                # blocked (readiness) until the teacher follows it up.
+                reason = "late_continuation"
             if mode == "f100c1":
                 run = runs.get(s.id)
                 state = run[1] or "done" if run and run[0] == s.confirmed_at else "queued"
@@ -604,7 +736,11 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
             reason = "failed"
             counts["failed"] += 1
         elif s.status in (ScriptStatus.AI_MARKED, ScriptStatus.IN_REVIEW) or s.manual_reason:
-            issue = concern(exam, s, rows) if s.status == ScriptStatus.AI_MARKED else None
+            issue = (
+                concern(exam, s, rows, continuation.pending(db, exam, s, rows))
+                if s.status == ScriptStatus.AI_MARKED
+                else None
+            )
             reason, label = issue or ("review", "")
             if s.manual_reason:
                 reason = "manual"
@@ -631,6 +767,10 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
     counts["returned"] = counts["printed"]
     counts["ready_to_return"] = max(0, counts["ready"] - counts["printed"] - counts["printing"])
     counts["points_pending"] = checks["pending"]
+    # v10 single queue: the five plain counts, with the guide group inside "held".
+    counts["active"] = counts["processing"]
+    counts["completed"] = counts["ready"]
+    counts["held"] = counts["review"] + len(waiting_on_guide)
     unplaced = (
         db.scalar(
             select(func.count())
@@ -653,8 +793,28 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
         )
         or 0
     )
+    # v10.1 (G-D02-2): backs held for this exam's teacher (verified blanks are not work).
+    reverse_checks = (
+        db.scalar(
+            select(func.count())
+            .select_from(IntakePage)
+            .where(
+                IntakePage.exam_id == exam.id,
+                IntakePage.reverse_of_id.is_not(None),
+                IntakePage.disposition.is_(None),
+                IntakePage.page_id.is_(None),
+                IntakePage.discarded.is_(False),
+            )
+        )
+        or 0
+    )
     hardware = db.scalar(select(Hardware).where(Hardware.school_id == user.school_id))
     return {
+        "reverse_checks": reverse_checks,
+        # v10.2: papers waiting for an administrator (cloud amount, pause). Marks are kept.
+        "cloud_held": len(
+            jobs.held(db, [key(s.id) for s in scripts for key in (transcribe_key, mark_key)])
+        ),
         "direct_named": vision.direct_named(settings, exam),
         "parallel_questions": settings.openai_parallel_questions if settings.cloud_marking else 1,
         "verification": checks,
@@ -662,6 +822,24 @@ def board(db: Session, user: User, exam_id: int, settings: Settings) -> dict[str
         "pen": pen,
         "counts": counts,
         "flags": flags,
+        # v10.1: scripts whose current marks came from simulated model replies.
+        "simulated": len(simulated_scripts(db, [s.id for s in scripts])),
+        # v10.1 (G-D02-4): one shared clarification per question, never one per script.
+        "clarify": [
+            {
+                "question": label,
+                "scripts": [
+                    f["id"] for f in flags if f["label"] == label and f["reason"] == "clarification"
+                ],
+            }
+            for label in dict.fromkeys(f["label"] for f in flags if f["reason"] == "clarification")
+        ],
+        "guide": {
+            "state": guide_state.state,
+            "next_action": guide_state.next_action,
+            "scripts": waiting_on_guide,
+            "follow_up": sorted(follow_up),
+        },
         "mode": mode,
         "unplaced": unplaced,
         "inbox": inbox,

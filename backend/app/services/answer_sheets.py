@@ -198,7 +198,14 @@ def queue_document(
     return job
 
 
-def readiness(db: Session, exam_id: int, student_id: int) -> tuple[list[int], bool]:
+def readiness(
+    db: Session, exam_id: int, student_id: int, *, marking: bool = False
+) -> tuple[list[int], bool]:
+    """(missing issued page numbers, unresolved problems) for one student.
+
+    ``marking``: the view used to *start* reading. A spare merely suggested for this student
+    does not stop the read (v10.1, G-D02-1); its evidence is pending instead, and the affected
+    questions are held (services.continuation). Confirmation and output use the full view."""
     expected = set(
         db.scalars(
             select(AnswerSheet.page_number).where(
@@ -226,7 +233,9 @@ def readiness(db: Session, exam_id: int, student_id: int) -> tuple[list[int], bo
             AnswerSheet.exam_id == exam_id,
             or_(
                 AnswerSheet.student_id == student_id,
-                AnswerSheet.student_id.is_(None) & (IntakePage.suggested_student_id == student_id),
+                AnswerSheet.student_id.is_(None)
+                & (IntakePage.suggested_student_id == student_id)
+                & (not marking),
             ),
             IntakePage.page_id.is_(None),
             IntakePage.discarded.is_(False),
@@ -240,7 +249,9 @@ def readiness(db: Session, exam_id: int, student_id: int) -> tuple[list[int], bo
             AnswerSheet.exam_id == exam_id,
             or_(
                 AnswerSheet.student_id == student_id,
-                AnswerSheet.student_id.is_(None) & (Page.suggested_student_id == student_id),
+                AnswerSheet.student_id.is_(None)
+                & (Page.suggested_student_id == student_id)
+                & (not marking),
             ),
             Page.state == PageState.UNASSIGNED,
         )
@@ -249,8 +260,8 @@ def readiness(db: Session, exam_id: int, student_id: int) -> tuple[list[int], bo
     return sorted(expected - received), problems is not None or manual_problems is not None
 
 
-def require_complete(db: Session, exam_id: int, student_id: int) -> None:
-    missing, problems = readiness(db, exam_id, student_id)
+def require_complete(db: Session, exam_id: int, student_id: int, *, marking: bool = False) -> None:
+    missing, problems = readiness(db, exam_id, student_id, marking=marking)
     if missing or problems:
         raise ConflictError(
             "Resolve missing pages, duplicates and spares first", code="sheets.incomplete"

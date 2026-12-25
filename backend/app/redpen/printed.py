@@ -5,9 +5,10 @@ labels again on the actual photograph, then look for free space beside the
 answer. No student text, identity, decision or source image is changed here.
 """
 
+from cmath import phase
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from math import ceil
+from math import ceil, degrees, isfinite
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageStat
 
@@ -373,6 +374,57 @@ def printed_layout(
     return _place(gray, contrast, ordered, spans, total, pending_total)
 
 
+MAX_TILT_DEGREES = 10.0  # mapped spans assume an upright page; registration allows about 6
+PAGE_MM = (210.0, 297.0)
+
+
+def _finite(*values: float) -> bool:
+    return all(isfinite(v) for v in values)
+
+
+def _usable_mapping(
+    image: Image.Image, items: list[MappedAnswer], mapping: tuple[complex, complex]
+) -> bool:
+    """v10: validate the page, every box and the transform before any arithmetic or rounding.
+    A non-finite, degenerate, overflowing, implausibly scaled or strongly rotated mapping, an
+    invalid box, or a box whose corner falls off the scan is refused (no ink), never guessed."""
+    if not items or image.width < 1 or image.height < 1:
+        return False
+    if not 1.1 <= image.height / image.width <= 1.9:
+        return False
+    try:
+        a, b = (complex(v) for v in mapping)
+    except (TypeError, ValueError):
+        return False
+    if not _finite(a.real, a.imag, b.real, b.imag):
+        return False
+    scale = abs(a)  # pixels per millimetre
+    if not isfinite(scale) or scale <= 0:
+        return False
+    if not 0.5 <= scale * PAGE_MM[0] / image.width <= 2.0:
+        return False
+    if abs(degrees(phase(a))) > MAX_TILT_DEGREES:
+        return False
+    for item in items:
+        values = (item.left_mm, item.top_mm, item.height_mm)
+        if not all(isinstance(v, int | float) and not isinstance(v, bool) for v in values):
+            return False
+        if not _finite(*values) or item.height_mm <= 0:
+            return False
+        if not (0 <= item.left_mm < PAGE_MM[0] and 0 <= item.top_mm < PAGE_MM[1]):
+            return False
+        for corner in (
+            b + a * complex(item.left_mm, item.top_mm),
+            b + a * complex(item.left_mm, item.top_mm + item.height_mm),
+        ):
+            if not _finite(corner.real, corner.imag):
+                return False
+        top = b + a * complex(item.left_mm, item.top_mm)
+        if not (0 <= top.real < image.width and 0 <= top.imag < image.height):
+            return False
+    return True
+
+
 def mapped_layout(
     image: Image.Image,
     items: list[MappedAnswer],
@@ -382,7 +434,7 @@ def mapped_layout(
     """v9: the same sign placement, with each answer box taken from the page's two codes
     (pixel = a * mm + b) instead of from the printed labels. For papers whose boxes are
     known in registered millimetres but whose printed prompts are not."""
-    if not items or not 1.1 <= image.height / image.width <= 1.9:
+    if not _usable_mapping(image, items, mapping):
         return PageLayout(placed=False)
     a, b = mapping
     h = round(WIDTH * image.height / image.width)

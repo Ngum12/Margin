@@ -15,6 +15,7 @@ def ollama_client(settings: Settings) -> OllamaClient:
         think=settings.model_think,
         max_output_tokens=settings.model_max_output_tokens,
         context_tokens=settings.model_context_tokens,
+        settings=settings,
     )
 
 

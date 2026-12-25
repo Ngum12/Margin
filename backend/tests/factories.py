@@ -127,9 +127,19 @@ def make_ready_exam(user: ApiUser, class_id: int, title: str = "Mock exam 1") ->
         "/api/exams", json={"class_id": class_id, "subject_code": "chemistry", "title": title}
     ).json()
     user.put(f"/api/exams/{exam['id']}/mark-scheme", json=complete_scheme())
-    response = user.put(f"/api/exams/{exam['id']}/status", json={"status": "ready"})
+    return approve_guide(user, exam["id"])
+
+
+def approve_guide(user: ApiUser, exam_id: int) -> dict[str, Any]:
+    """The teacher reviews the guide shown and explicitly approves that exact digest (v10).
+    Saving, uploading or generating a guide never approves it."""
+    shown = user.get(f"/api/exams/{exam_id}")
+    assert shown.status_code == 200, shown.text
+    response = user.post(
+        f"/api/exams/{exam_id}/guide/approve", json={"digest": shown.json()["guide"]["digest"]}
+    )
     assert response.status_code == 200, response.text
-    body: dict[str, Any] = response.json()
+    body: dict[str, Any] = response.json()["exam"]
     return body
 
 

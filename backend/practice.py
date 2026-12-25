@@ -13,13 +13,14 @@ from sqlalchemy.orm import Session
 
 from app.cli import migrate
 from app.config import Settings, get_settings
-from app.db.models import Exam, ExamStatus, PaperBox, Role, School, User
+from app.db.models import Exam, PaperBox, Role, School, User
 from app.db.session import make_engine, make_sessionmaker
 from app.schemas.accounts import UserCreateIn
 from app.schemas.classes import ClassIn
 from app.schemas.mark_scheme import MarkSchemeIn, PointIn, QuestionIn
 from app.schemas.paper import PaperSettings
 from app.services import classes, exams, papers, roster, students
+from app.services import guide as guide_contract
 from app.services.users import create_user_unchecked
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,7 +94,10 @@ def stack(db: Session, exam: Exam, teacher: User, settings: Settings, target: Pa
     out.save()
 
 
-def setup(password: str | None = None) -> None:
+def setup(password: str | None = None, approve: bool = False) -> None:
+    """v10: the practice teacher approves the guide explicitly, by typing APPROVE after seeing
+    its summary and digest (or by passing ``approve=True``). Running the setup never counts as
+    approval on its own."""
     settings = get_settings()
     directory = ROOT / "practice-data"
     if directory.is_symlink() or settings.data_dir != directory or settings.database_url:
@@ -142,8 +146,17 @@ def setup(password: str | None = None) -> None:
             exam_date=None,
         )
         db.flush()
-        exams.replace_mark_scheme(db, teacher, exam.id, guide())
-        exams.set_status(db, teacher, exam.id, ExamStatus.READY)
+        exams.replace_mark_scheme(db, teacher, exam.id, guide(), source="upload")
+        db.flush()
+        digest = guide_contract.stored_digest(db.get_one(Exam, exam.id))
+        if not approve:
+            count = sum(len(q.points) for q in guide().questions)
+            print(f"Practice guide: {len(guide().questions)} questions, {count} points.")
+            print(f"Guide digest: {digest}")
+            answer = input("Type APPROVE to approve this exact guide as the practice teacher: ")
+            if answer.strip() != "APPROVE":
+                raise SystemExit("Guide not approved. Nothing was created; run setup again.")
+        guide_contract.approve(db, teacher, exam.id, digest)
         papers.update_settings(
             db, teacher, exam.id, PaperSettings(mode="named", continuation_sheets=0)
         )

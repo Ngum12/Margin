@@ -70,6 +70,7 @@ frontend/playwright-report/
 /Five/V*/
 /work-v8/
 /work-v9/
+/work-v10/
 /.claude/
 *.sqlite
 *.sqlite3

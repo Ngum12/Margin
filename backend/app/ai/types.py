@@ -103,6 +103,15 @@ class PointProposal:
     evidence_lines: tuple[int, ...] = ()
     verification: dict[str, Any] | None = None
     target: tuple[int, int, int] | None = None  # answer image, x, y in thousandths
+    # v10.1 (G-D02-1): the student explicitly indicates this answer continues on another
+    # sheet ("continued on extra sheet"). Never inferred from a short or missing answer.
+    continued: bool = False
+    # v10.1 (G-D02-4): the student's own words for this criterion, kept apart from the
+    # model's explanation (``evidence``), printed text and the guide. "" when none is visible.
+    student_text: str = ""
+    # "guide" (the guide's method, a listed alternative or an equivalent it permits), "other"
+    # (a different method the guide does not cover) or "none". "" for reads without it.
+    method: str = ""
 
 
 @dataclass(frozen=True)

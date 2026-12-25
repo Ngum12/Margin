@@ -119,10 +119,15 @@ test("rotate a page and undo an automatic rotation", async ({ page }) => {
   await page.reload();
   await expect(pageImage(page)).toHaveAttribute("data-rotation", "90");
   await expect(page.getByText(/turned after it was transcribed/)).toBeVisible();
-  const loaded = await pageImage(page).evaluate(
-    (img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0,
-  );
-  expect(loaded).toBe(true);
+  // The image must load. Poll instead of reading once: right after a reload under CPU load the
+  // request may still be in flight (v10 probe, run 5), which is not a failure to load.
+  await expect
+    .poll(() =>
+      pageImage(page).evaluate(
+        (img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0,
+      ),
+    )
+    .toBe(true);
 });
 
 test("mark a manual-marking script", async ({ page }) => {

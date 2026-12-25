@@ -43,8 +43,9 @@ from app.redpen.layout import (
     layout_page,
     question_starts,
 )
-from app.redpen.printed import PrintedAnswer, printed_layout
+from app.redpen.printed import MappedAnswer, PrintedAnswer, mapped_layout, printed_layout
 from app.services import pen_position, transcripts, vision
+from app.services.box_reading import _mapping
 from app.services.decisions import current_decisions, exam_questions
 from app.services.results import QuestionResult
 from app.services.scoring import score_question
@@ -89,6 +90,35 @@ def _text_for_page(db: Session, page: Page, marked_at: object) -> list[str]:
             return before[-1].text.split("\n")
     found: Transcription | None = transcripts.current(versions)
     return found.text.split("\n") if found else []
+
+
+def registered_layout(
+    image: Image.Image,
+    answers: list[PrintedAnswer],
+    boxes: list[PaperBox],
+    token: str | None,
+    total: str | None,
+    *,
+    pending_total: bool = False,
+) -> PageLayout:
+    """Printed-label registration first. v10.1 (G-D02-5): it refuses when a handwritten digit
+    near a label matches the label as well as the printed label does. Then use the sheet's own
+    two codes and its issued box geometry; refuse when they fail too (never a forced plan)."""
+    layout = printed_layout(image, answers, total, pending_total=pending_total)
+    if layout.placed or not answers or not token or pending_total:
+        return layout
+    mapping = _mapping(image, {token})
+    if not mapping:
+        return layout
+    return mapped_layout(
+        image,
+        [
+            MappedAnswer(a.question, box.x_mm, box.y_mm, box.height_mm, box.kind, a.complete)
+            for a, box in zip(answers, boxes, strict=True)
+        ],
+        mapping,
+        total,
+    )
 
 
 def script_red_pen(
@@ -179,6 +209,11 @@ def script_red_pen(
     for index, page in enumerate(pages):
         image = upright_image(data_dir / page.image_path, page.effective_rotation)
         sheet = frames.get(page.answer_sheet_id or -1)
+        if sheet and sheet.continues:
+            # v10.1 (G-D02-5): a linked continuation face carries no other face's marks. Its
+            # criteria are signed in the question's own issued box, beside the score.
+            layouts[page.id] = PageLayout(placed=True)
+            continue
         printed_boxes = printed.get(sheet.page_number, []) if sheet else []
         if printed_boxes:
             answers: list[PrintedAnswer] = []
@@ -246,13 +281,16 @@ def script_red_pen(
                     )
                 )
             ready = all(len(marks) == len(q.points) and marks for q, marks, _, _ in per_question)
-            layouts[page.id] = printed_layout(
+            pending_total = any(
+                mark.pending for _, marks, _, _ in per_question for mark, _ in marks
+            )
+            layouts[page.id] = registered_layout(
                 image,
                 answers,
+                printed_boxes,
+                sheet.token if sheet else None,
                 total if index == 0 and ready else None,
-                pending_total=any(
-                    mark.pending for _, marks, _, _ in per_question for mark, _ in marks
-                ),
+                pending_total=pending_total,
             )
             if sheet and answers and not page.rotated_after_transcription:
                 pen_position.position(

@@ -13,11 +13,27 @@ import webbrowser
 from contextlib import closing
 from pathlib import Path
 
+PRICES = ("MARGIN_OPENAI_PRICE_INPUT_USD_PER_MTOK", "MARGIN_OPENAI_PRICE_OUTPUT_USD_PER_MTOK")
 ROOT = Path(__file__).resolve().parent
 BACKEND = ROOT / "backend"
 PORT = 8016
 HOST = "127.0.0.1"
 URL = f"http://{HOST}:{PORT}"
+
+
+def ask_price(label: str) -> str:
+    """The provider's own price. Never a built-in value: prices change. Enter leaves it unset."""
+    while True:
+        text = input(f"{label} price, US dollars per million tokens (Enter to skip): ").strip()
+        if not text:
+            return ""
+        try:
+            value = float(text)
+        except ValueError:
+            value = 0.0
+        if 0 < value <= 10_000:
+            return text
+        print("Enter a number above zero, for example 0.25.")
 
 
 def copy_practice(source: Path, root: Path) -> None:
@@ -74,13 +90,16 @@ def main() -> None:
     if five and not (
         (BACKEND / "five_school.py").is_file() and (ROOT / "Five" / "guides.json").is_file()
     ):
-        raise SystemExit("The five-subject practice set is distributed separately. Nothing changed.")
+        raise SystemExit(
+            "The five-subject practice set is distributed separately. Nothing changed."
+        )
     locate = sys.argv[1:] == ["--locate"]
     if locate and not (ROOT / "practice-data/margin.db").is_file():
         folder = input("Paste the OLD Margin-Luna folder path and press Enter: ").strip().strip('"')
         if not folder:
             raise SystemExit("Cancelled.")
         copy_practice(Path(folder), ROOT)
+    prices = {name: os.environ[name] for name in PRICES if os.environ.get(name, "").strip()}
     for name in list(os.environ):
         if name.upper().startswith(("MARGIN_", "OPENAI_")) or name.upper() in {
             "VIRTUAL_ENV",
@@ -102,6 +121,7 @@ def main() -> None:
         MARGIN_PORT=str(PORT),
         UV_PROJECT_ENVIRONMENT=str(BACKEND / ".venv"),
         UV_NO_ENV_FILE="1",
+        **prices,
     )
     python_flags = (
         ["--no-managed-python", "--python", sys.executable]
@@ -137,6 +157,13 @@ def main() -> None:
     if not key or not key.isascii() or not key.isprintable() or " " in key:
         raise SystemExit("No usable project key entered.")
     env["MARGIN_OPENAI_API_KEY"] = key
+    print("Current prices: https://developers.openai.com/api/docs/pricing")
+    for name, label in zip(PRICES, ("Input", "Output"), strict=True):
+        if name not in env and (price := ask_price(label)):
+            env[name] = price
+    if not all(name in env for name in PRICES):
+        print("Without both prices Margin starts, but cloud marking stays locked.")
+    print("Cloud marking also needs an authorised amount: Settings > AI Model & Spending.")
     if locate:
         subprocess.run([python, "-m", "locate"], env=env, cwd=BACKEND, check=True)  # noqa: S603
     children = []

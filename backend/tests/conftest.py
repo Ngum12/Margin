@@ -44,6 +44,8 @@ def settings(tmp_path: Path, frontend_dist: Path) -> Settings:
         env="test",
         data_dir=tmp_path / "data",
         frontend_dist=frontend_dist,
+        # v10.1: every provider reply in the test suite is simulated, and labelled so.
+        provider_simulation="pytest",
     )
 
 

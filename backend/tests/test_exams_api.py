@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import AuditEvent, MarkSchemePoint, Question, User
 from tests.conftest import World
-from tests.factories import ApiUser, complete_scheme
+from tests.factories import ApiUser, approve_guide, complete_scheme
 
 
 @pytest.fixture
@@ -116,7 +116,10 @@ def test_incomplete_scheme_saves_as_draft_but_cannot_be_ready(
     scheme["questions"][0]["max_marks"] = 3  # points only add up to 2
 
     saved = alice.put(f"/api/exams/{exam['id']}/mark-scheme", json=scheme)
-    ready = alice.put(f"/api/exams/{exam['id']}/status", json={"status": "ready"})
+    ready = alice.post(
+        f"/api/exams/{exam['id']}/guide/approve",
+        json={"digest": alice.get(f"/api/exams/{exam['id']}").json()["guide"]["digest"]},
+    )
 
     assert saved.status_code == 200
     assert saved.json()["validation"]["readiness"][0]["code"] == "question.points_below_max"
@@ -132,17 +135,22 @@ def test_incomplete_scheme_saves_as_draft_but_cannot_be_ready(
 def test_complete_exam_can_be_marked_ready_and_back(alice: ApiUser, exam: dict[str, Any]) -> None:
     alice.put(f"/api/exams/{exam['id']}/mark-scheme", json=complete_scheme())
 
-    ready = alice.put(f"/api/exams/{exam['id']}/status", json={"status": "ready"})
+    ready = alice.post(
+        f"/api/exams/{exam['id']}/guide/approve",
+        json={"digest": alice.get(f"/api/exams/{exam['id']}").json()["guide"]["digest"]},
+    )
     draft = alice.put(f"/api/exams/{exam['id']}/status", json={"status": "draft"})
 
     assert ready.status_code == 200
-    assert ready.json()["status"] == "ready"
+    assert ready.json()["exam"]["status"] == "ready"
+    # Back in draft the approval no longer authorises grading; it stays in history.
+    assert draft.json()["guide"]["state"] == "draft"
     assert draft.json()["status"] == "draft"
 
 
 def test_mark_scheme_is_locked_once_ready(alice: ApiUser, exam: dict[str, Any]) -> None:
     alice.put(f"/api/exams/{exam['id']}/mark-scheme", json=complete_scheme())
-    alice.put(f"/api/exams/{exam['id']}/status", json={"status": "ready"})
+    approve_guide(alice, exam["id"])
 
     response = alice.put(f"/api/exams/{exam['id']}/mark-scheme", json=complete_scheme())
 
@@ -152,7 +160,7 @@ def test_mark_scheme_is_locked_once_ready(alice: ApiUser, exam: dict[str, Any]) 
 
 def test_phase_one_does_not_allow_later_statuses(alice: ApiUser, exam: dict[str, Any]) -> None:
     alice.put(f"/api/exams/{exam['id']}/mark-scheme", json=complete_scheme())
-    alice.put(f"/api/exams/{exam['id']}/status", json={"status": "ready"})
+    approve_guide(alice, exam["id"])
 
     response = alice.put(f"/api/exams/{exam['id']}/status", json={"status": "completed"})
 
@@ -169,7 +177,7 @@ def test_details_can_be_edited_and_date_cleared(alice: ApiUser, exam: dict[str, 
 
 def test_subject_is_locked_once_ready(alice: ApiUser, exam: dict[str, Any]) -> None:
     alice.put(f"/api/exams/{exam['id']}/mark-scheme", json=complete_scheme())
-    alice.put(f"/api/exams/{exam['id']}/status", json={"status": "ready"})
+    approve_guide(alice, exam["id"])
 
     response = alice.patch(f"/api/exams/{exam['id']}", json={"subject_code": "economics"})
 
@@ -178,7 +186,7 @@ def test_subject_is_locked_once_ready(alice: ApiUser, exam: dict[str, Any]) -> N
 
 def test_only_draft_exams_can_be_deleted(alice: ApiUser, exam: dict[str, Any]) -> None:
     alice.put(f"/api/exams/{exam['id']}/mark-scheme", json=complete_scheme())
-    alice.put(f"/api/exams/{exam['id']}/status", json={"status": "ready"})
+    approve_guide(alice, exam["id"])
     assert alice.delete(f"/api/exams/{exam['id']}").status_code == 409
 
     alice.put(f"/api/exams/{exam['id']}/status", json={"status": "draft"})
@@ -188,13 +196,18 @@ def test_only_draft_exams_can_be_deleted(alice: ApiUser, exam: dict[str, Any]) -
 
 def test_exam_changes_are_audited(alice: ApiUser, exam: dict[str, Any], db: Session) -> None:
     alice.put(f"/api/exams/{exam['id']}/mark-scheme", json=complete_scheme())
-    alice.put(f"/api/exams/{exam['id']}/status", json={"status": "ready"})
+    approve_guide(alice, exam["id"])
 
     events = db.scalars(
         select(AuditEvent).where(AuditEvent.entity_type == "exam").order_by(AuditEvent.id)
     ).all()
 
-    assert [e.action for e in events] == ["create", "replace_mark_scheme", "set_status"]
+    assert [e.action for e in events] == [
+        "create",
+        "replace_mark_scheme",
+        "set_status",
+        "approve_guide",
+    ]
     assert all(e.actor_id == alice_id(db) for e in events)
     assert events[1].old_value == {"questions": []}
     assert events[1].new_value["questions"][0]["max_marks"] == 2

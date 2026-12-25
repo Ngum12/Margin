@@ -69,6 +69,7 @@ class QueueItemOut(ApiModel):
     review_seconds: float | None
     active_seconds: float | None
     test_model: bool
+    simulated: bool = False
 
 
 class QueueOut(ApiModel):
@@ -83,6 +84,7 @@ class QueueOut(ApiModel):
     average_review_seconds: float | None
     average_active_seconds: float | None
     test_model_count: int
+    simulated_count: int = 0
 
 
 class RerunOut(ApiModel):
@@ -240,6 +242,8 @@ class ScriptReviewOut(ApiModel):
     marked_on_earlier_text: bool
     # Output from a test model (Mock): never real AI marking (owner, 2026-10-15).
     test_model: bool
+    # v10.1: simulated model replies (PROVIDER_SIMULATION), never a live AI reading.
+    simulated: bool = False
     ai_run: int
 
 

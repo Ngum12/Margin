@@ -333,7 +333,8 @@
       "change_pin": "Change your initial PIN first.",
       "remark_closed": "The remark window has closed.",
       "remark_limit": "The request limit has been reached.",
-      "reason_required": "Give a reason for changing released marks."
+      "reason_required": "Give a reason for changing released marks.",
+      "simulated": "These results came from simulated model replies. They can never be released to students."
     },
     "roster": {
       "invalid": "Could not read this register. Use an XLSX/CSV name column or edit the preview manually.",
@@ -352,6 +353,30 @@
     "scan": {
       "read_busy": "A read is already running for this page.",
       "master_mismatch": "Check the complete code and printed page number against the active master for this exam."
+    },
+    "guide": {
+      "not_approved": "A teacher must approve this exam's marking guide first.",
+      "clarification_pending": "A guide clarification is waiting for approval. Grading is paused.",
+      "changed": "The stored guide no longer matches the approved revision. Approve it again.",
+      "stale_script": "This script was marked under an earlier guide revision. Check it first.",
+      "approval_required": "Approve the marking guide to make the exam ready.",
+      "digest_mismatch": "The guide changed since this page was shown. Review it again before approving.",
+      "not_teacher": "Only the exam's teacher can approve its marking guide.",
+      "structure_locked": "Questions and the printed layout cannot change after scans exist.",
+      "unchanged": "The clarification changes nothing.",
+      "no_clarification": "No clarification is waiting.",
+      "follow_up_reopen": "The approved guide changed these points. Reopen the script to decide them."
+    },
+    "print": {
+      "simulated": "These results came from simulated model replies. They are never printed as a return."
+    },
+    "cloud": {
+      "not_selected": "Cloud marking is not selected. Set MARGIN_MARKING_PROVIDER=openai and MARGIN_AI_BACKEND=ollama in .env, then restart Margin.",
+      "key_missing": "No API key is configured. Add MARGIN_OPENAI_API_KEY to .env on the server and restart Margin.",
+      "price_missing": "The model's prices are missing or not valid. Set both prices in .env and restart Margin.",
+      "confirmation_required": "Tick the confirmation before authorising this amount.",
+      "budget_changed": "The authorised amount changed since this page was shown. Check it and try again.",
+      "test_approval": "Approve the cost of the test request first."
     }
   },
   "issues": {
@@ -405,6 +430,11 @@
     "scheme": {
       "rules_invalid": "Check unique point/group keys, method dependencies, cycles and group limits.",
       "numbering": "Check question numbering against the original (for example 1(a)(ii))."
+    },
+    "guide": {
+      "structure_locked": "This part cannot change after scans exist.",
+      "mark_exceeds_criterion": "The final mark is above the criterion's new value.",
+      "point_undecided": "A new criterion has no decision yet."
     }
   },
   "examTabs": {
@@ -750,6 +780,13 @@
     "scripts_one": "{{count}} script was read or marked by the test model, which does not read handwriting. Re-run AI marking with the real model before reviewing.",
     "scripts_other": "{{count}} scripts were read or marked by the test model, which does not read handwriting. Re-run AI marking with the real model before reviewing."
   },
+  "simulated": {
+    "short": "Simulated replies: not live AI marking",
+    "script": "The marks on this script came from simulated model replies. They are for practice and evaluation only and can never be printed as a return or released to students.",
+    "scripts_one": "{{count}} script was marked from simulated model replies. Practice and evaluation only: never printed as a return or released to students.",
+    "scripts_other": "{{count}} scripts were marked from simulated model replies. Practice and evaluation only: never printed as a return or released to students.",
+    "pen": "Virtual pen plan from simulated model replies"
+  },
   "rerun": {
     "script": "Re-run AI marking",
     "scriptQuestion": "Read and mark this script again? Your decisions on the current proposals are kept as history, and you review the new proposals.",
@@ -894,7 +931,9 @@
       "spare": "Unassigned spare sheet: confirm the student and page number.",
       "retired_sheet": "This sheet was superseded. Check the issued page count.",
       "duplicate_page": "This numbered page is already received. Check and discard duplicates.",
-      "candidate": "Question paper page: waiting for the candidate number to be read."
+      "candidate": "Question paper page: waiting for the candidate number to be read.",
+      "reverse_check": "Back of an issued sheet with something on it, or with unreadable codes. Check it: it may hold an answer.",
+      "blank_reverse": "Blank back of a single-sided sheet. Kept with the scan."
     },
     "selectStudents": "Choose students",
     "printSelected": "Print selected",
@@ -908,7 +947,9 @@
     "markAbsent": "Mark absent",
     "undoAbsence": "Undo absence",
     "removeBatch": "Remove batch from active work (original retained)",
-    "discardPage": "Discard this page"
+    "discardPage": "Discard this page",
+    "blankBack": "This back is blank",
+    "blankBackAsk": "Confirm that page {{page}} is a blank back? It stays in the scan record and you can change this later."
   },
   "answerSheets": {
     "title": "QR answer sheets",
@@ -1359,7 +1400,8 @@
       "notice": "Background processing continues when you close this tab. No physical ink.",
       "finish": "Show final marks",
       "total": "Total",
-      "alt": "Scan with virtual pen marks"
+      "alt": "Scan with virtual pen marks",
+      "slip": "Feedback slip: notes without space beside the answer"
     },
     "modes": {
       "f100c1": "Automatic · Virtual F100C1",
@@ -1384,6 +1426,8 @@
     "pilot": "Pilot only. Confidence is an estimate. Printing creates new copies. Student release is separate. Switching modes leaves queued print jobs intact.",
     "hardware": "Scanner and printer settings",
     "holds": "Check these scripts ({{number}})",
+    "reverseChecks": "{{number}} back(s) of issued sheets to check before they can be set aside.",
+    "clarifyGroup": "Question {{label}}: a method the guide does not cover ({{number}} scripts). One clarification decides them all.",
     "retry": "Retry failed jobs ({{number}})",
     "retried": "{{number}} jobs queued again.",
     "saved": "Return settings saved.",
@@ -1409,7 +1453,13 @@
       "evidence": "Check evidence",
       "uncertain": "Uncertain reading",
       "rules": "Check scoring rules",
-      "visual": "Check the image"
+      "visual": "Check the image",
+      "penGuide": "Approve the current marking guide first",
+      "notation": "Check the notation: digits, decimal sign, units or symbols",
+      "unit": "A missing unit costs a mark only if the guide requires the unit",
+      "continuation": "Continuation sheet not yet linked on question",
+      "late_continuation": "Sheet received after confirmation: follow up before output",
+      "clarification": "Method not covered by the guide: one clarification for question"
     },
     "visual": "Image assessment. Compare the observations with the original. [!] means the two readings differ.",
     "noVisual": "No reliable image proposal. Inspect the answer before awarding marks.",
@@ -1420,7 +1470,21 @@
     "readyToReturn": "Ready to return",
     "returned": "Returned",
     "recoverable": "Recoverable failures",
-    "pointsLine": "{{verified}} verified · {{pending}} waiting for a teacher"
+    "pointsLine": "{{verified}} verified · {{pending}} waiting for a teacher",
+    "guideGroup": "Guide clarification needed ({{number}} scripts, one decision)",
+    "guideOpen": "Open the marking guide",
+    "stateLabel": "Stack status",
+    "state": {
+      "failure": "Failure: retries are exhausted or a step failed. Open the scripts listed below.",
+      "action": "Teacher action needed",
+      "penBlocked": "Grading complete. The virtual pen is blocked for the scripts listed below.",
+      "evidence": "Waiting for evidence: a continuation sheet is expected. Nothing to do yet.",
+      "processing": "Processing",
+      "virtualReturned": "Virtual return complete. Simulation only, no ink.",
+      "complete": "Grading complete",
+      "empty": "No scripts received yet",
+      "cloudHold": "Waiting for the administrator: cloud marking is on hold"
+    }
   },
   "holdCause": {
     "illegible_handwriting": "Handwriting could not be read reliably",
@@ -1442,5 +1506,150 @@
     "yes": "meets the guide",
     "no": "does not meet the guide",
     "unknown": "cannot be judged"
+  },
+  "guide": {
+    "title": "Marking guide approval",
+    "state": {
+      "draft": "Not approved yet. Margin will not grade, confirm, ink or release anything until you approve this exact guide.",
+      "approved": "Approved. Margin grades only with this revision.",
+      "clarification_pending": "A clarification is waiting for your approval. Grading, confirmation, ink and release are paused. New scans are still accepted.",
+      "changed": "The stored guide no longer matches the approved revision. Review it and approve it again.",
+      "legacy_unapproved": "This exam was set up before guide approval existed. Review the rules and approve them to continue. Scans are still accepted."
+    },
+    "revision": "Revision {{number}} · {{digest}}",
+    "approvedBy": "Approved by {{name}} on {{date}}",
+    "neverApproves": "Uploading a guide, generating a draft, saving and starting a stack never approve it.",
+    "reviewed": "I have checked every criterion, mark and accepted alternative against the source.",
+    "approve": "Approve this guide",
+    "approveClarification": "Approve the clarification",
+    "withdraw": "Withdraw the clarification",
+    "approved": "Guide approved.",
+    "saveFirst": "Save your changes first. You approve exactly what is saved.",
+    "fixFirst": "Fix the issues above before approving.",
+    "pendingTitle": "Proposed clarification (revision {{number}})",
+    "changedPoint": "Changed",
+    "propose": "Propose a clarification",
+    "proposeHelp": "Questions and the printed layout stay fixed. You may reword criteria, add accepted alternatives, change marks or add a criterion. All affected scripts are re-marked after approval.",
+    "submitClarification": "Submit the clarification for approval",
+    "cancel": "Cancel",
+    "remarked": "{{count}} unconfirmed scripts will be re-marked under the new revision.",
+    "followUpTitle": "Confirmed scripts to check",
+    "followUpHelp": "These scripts were confirmed under an earlier revision. Margin will not change, re-ink or release them until you decide.",
+    "open": "Open script {{id}}",
+    "accept": "Marks stand",
+    "accepted": "Recorded."
+  },
+  "comments": {
+    "mode": "Comments on returned scripts",
+    "off": "Off: marks only",
+    "selective": "Selective: your notes and a few short ones",
+    "teacher_only": "Only the notes you write",
+    "help": "At most one short comment per question, one per side and two per script. Comments go in blank space beside the answer, otherwise once on a feedback slip. Uncertain points never get one."
+  },
+  "cloud": {
+    "title": "AI Model & Spending",
+    "intro": "Cloud marking sends cropped answers to a paid service. Margin sends nothing until an administrator authorises an amount here. Local marking with Ollama is free and unaffected.",
+    "provider": "Provider",
+    "model": "Model",
+    "credentials": "API key",
+    "keyYes": "Configured on the server",
+    "keyNo": "Not configured",
+    "providers": {
+      "openai": "OpenAI (cloud, paid)",
+      "ollama": "Ollama (this school, no charge)",
+      "mock": "Test model (no real marking)"
+    },
+    "prices": "Prices used",
+    "priceLine": "{{input}} input · {{output}} output, per million tokens",
+    "priceNo": "Not configured",
+    "limit": "Authorised total",
+    "spent": "Estimated spending",
+    "pending": "Sent, waiting for a reply",
+    "unconfirmed": "Cost not confirmed",
+    "unconfirmedHelp_one": "{{count}} request ended without a usage report. Margin counts it at its full reservation, never as free.",
+    "unconfirmedHelp_other": "{{count}} requests ended without a usage report. Margin counts each at its full reservation, never as free.",
+    "remaining": "Remaining",
+    "requests": "Requests recorded",
+    "simulated": "Simulation is on. Replies are generated for tests and are not from a live model.",
+    "state": {
+      "off": "Cloud marking is not selected. Margin uses the local or test model.",
+      "no_key": "No API key is configured. Cloud marking cannot start.",
+      "price_unknown": "Locked: the model's prices are not configured.",
+      "price_invalid": "Locked: a configured price is not valid. Prices must be above zero.",
+      "not_authorised": "Locked: no amount is authorised.",
+      "cloud_paused": "Paused by an administrator. No new request is sent.",
+      "approval_changed": "Locked: the model or its prices changed since the amount was authorised. Approve them again.",
+      "budget_exhausted": "The authorised amount is used up. Work waits and resumes when more is authorised.",
+      "ready": "Ready. Cloud marking can send requests."
+    },
+    "hold": {
+      "off": "",
+      "no_key": "Cloud marking has no API key. Ask the administrator.",
+      "price_unknown": "Cloud marking waits for an administrator to configure the model's prices.",
+      "price_invalid": "Cloud marking waits for an administrator to correct the model's prices.",
+      "not_authorised": "Cloud marking waits for an administrator to authorise spending.",
+      "cloud_paused": "An administrator paused cloud marking.",
+      "approval_changed": "Cloud marking waits for an administrator to approve the new model or prices.",
+      "budget_exhausted": "The cloud spending limit is reached. Ask the administrator to authorise more."
+    },
+    "heldJobs_one": "{{count}} paper is waiting. Its scan and finished questions are kept, and no mark was set to zero.",
+    "heldJobs_other": "{{count}} papers are waiting. Their scans and finished questions are kept, and no mark was set to zero.",
+    "openSettings": "Open AI Model & Spending",
+    "setupTitle": "How to configure the API key",
+    "setup1": "Create a key in your own provider project. Set a spending limit there too.",
+    "setup2": "On the Margin computer, open the .env file in the Margin folder and add these lines with your key and the provider's current prices:",
+    "setup3": "Save the file and restart Margin. The key stays on the server. It is never typed, shown or stored in this page or in the database.",
+    "budgetTitle": "Authorise spending",
+    "newLimit": "New authorised total (US dollars)",
+    "newLimitHelp": "This is the total since installation, not an extra amount. Already used: {{used}}. Enter 0 to withdraw the authorisation.",
+    "ceiling": "Margin reserves up to {{amount}} before each request and records the reported cost afterwards.",
+    "confirm": "I authorise Margin to spend up to {{amount}} in total with {{model}} at the prices shown.",
+    "authorise": "Authorise {{amount}}",
+    "reduce": "Reduce to {{amount}}",
+    "saved": "Authorised total saved.",
+    "disclaimer": "These are Margin's own estimates and controls. They cannot guarantee what the provider bills. Set a hard limit in the provider's project as well.",
+    "pause": "Pause cloud marking",
+    "resume": "Resume cloud marking",
+    "pauseHelp": "A pause stops new requests at once. Requests already sent will finish and are counted.",
+    "pausedNow": "Cloud marking is paused.",
+    "resumedNow": "Cloud marking resumed.",
+    "testTitle": "Test the connection",
+    "testFree": "Check access (no charge)",
+    "testFreeHelp": "Checks the key and the model name. Sends no answer.",
+    "testPaid": "Send one paid test request",
+    "testPaidHelp": "Sends one generated picture, never school data, to check the whole path.",
+    "testConfirm": "I approve one test request costing at most {{amount}}.",
+    "testOk": "The connection works.",
+    "testCost": "Recorded cost: {{amount}}.",
+    "testNeedsBudget": "Authorise an amount first. No request leaves Margin before that.",
+    "lastProblem": "Last request problem",
+    "problem": {
+      "credentials": "The provider refused the API key. Check MARGIN_OPENAI_API_KEY in .env and restart Margin.",
+      "permission": "The key has no permission for this model or for the Responses API. Check the provider project.",
+      "model": "The model is not available to this project, or its version changed. Check MARGIN_OPENAI_MODEL.",
+      "quota": "The provider refused for rate or quota. Check billing and limits in the provider project.",
+      "rejected": "The provider rejected the request. Check that the model supports images and structured output.",
+      "service": "The provider had a problem. Margin retries automatically.",
+      "network": "The provider could not be reached in time. Check the internet connection and firewall.",
+      "interrupted": "Margin stopped before the reply was recorded. The full reservation is counted.",
+      "reply": "The provider's reply was not usable.",
+      "budget_exhausted": "The authorised amount is too small for this request.",
+      "cloud_paused": "Cloud marking is paused.",
+      "approval_changed": "The model or its prices changed. Approve the amount again.",
+      "price_unknown": "The model's prices are not configured.",
+      "price_invalid": "A configured price is not valid."
+    },
+    "historyTitle": "History of changes",
+    "historyEmpty": "No change yet. The authorised amount starts at zero.",
+    "historyBy": "{{name}}, {{date}}",
+    "system": "Margin",
+    "action": {
+      "budget_increased": "Authorised total raised from {{old}} to {{new}}",
+      "budget_reduced": "Authorised total reduced from {{old}} to {{new}}",
+      "budget_approved": "Model and prices approved again, total {{new}}",
+      "cloud_paused": "Cloud marking paused",
+      "cloud_resumed": "Cloud marking resumed",
+      "connection_tested": "Connection tested"
+    }
   }
 }

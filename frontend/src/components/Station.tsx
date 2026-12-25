@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { request } from "../api/client";
 import { api } from "../api/endpoints";
 import { useLoad } from "./useLoad";
+import { CloudHold } from "./CloudSettings";
 import { Icon } from "./Icon";
 import "./station.css";
 
@@ -61,6 +62,7 @@ export function Station() {
           {t("ai.retirement", { model: info.marker_model, date: info.marker_shutdown_date })}
         </p>
       )}
+      {cloud && <CloudHold state={info.cloud_state} />}
       {cloud && (
         <p>
           {t(info.direct_named ? "ai.cloudDirect" : "ai.cloudHelp", { model: info.marker_model })}

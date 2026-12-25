@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-import type { ExamDetail, Me } from "../api/types";
+import type { ExamDetail, GuideState, Me } from "../api/types";
 
 type Reply = [status: number, body?: unknown];
 type Handler = (body: unknown) => Reply;
@@ -67,8 +67,42 @@ export const SUBJECTS = [
   { code: "mathematics", name_en: "Mathematics", name_fr: "Mathématiques" },
 ];
 
+export const DIGEST = "a".repeat(64);
+
+/** The guide contract as the server reports it: a draft needs approval, later exams are
+ * approved unless a test says otherwise. */
+export function guideState(status: ExamDetail["status"]): GuideState {
+  return status === "draft"
+    ? {
+        state: "draft",
+        next_action: "approve",
+        digest: DIGEST,
+        approved: null,
+        pending: null,
+        pending_scheme: null,
+        follow_up_script_ids: [],
+      }
+    : {
+        state: "approved",
+        next_action: "none",
+        digest: DIGEST,
+        approved: {
+          number: 1,
+          source: "editor",
+          digest: DIGEST,
+          created_at: "2026-10-14T08:00:00Z",
+          approved_at: "2026-10-14T08:05:00Z",
+          approved_by: "Alice Teacher",
+        },
+        pending: null,
+        pending_scheme: null,
+        follow_up_script_ids: [],
+      };
+}
+
 export function examDetail(overrides: Partial<ExamDetail> = {}): ExamDetail {
   return {
+    guide: guideState(overrides.status ?? "draft"),
     id: 7,
     class_id: 3,
     class_name: "Form 5A",

@@ -164,6 +164,12 @@ class MarkDecision(IdMixin, Base):
     )
     decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"))
     decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # The approved guide revision this row was graded or decided under (V10-G4). Null for rows
+    # from before v10 until a teacher approves the guide of a legacy exam.
+    guide_revision_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    # v10.1: where the proposal came from, kept apart from the requested model name: "live"
+    # (a real provider reply), "simulated" (a test or evaluation transport) or "local".
+    provenance: Mapped[str | None] = mapped_column(String(20))
 
 
 class QuestionComment(IdMixin, Base):

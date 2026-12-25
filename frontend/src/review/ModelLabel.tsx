@@ -41,6 +41,22 @@ export function TestModelBanner({ count }: { count?: number }) {
   );
 }
 
+/** v10.1: marks from simulated model replies are labelled wherever they appear. */
+export function SimulatedBadge() {
+  const { t } = useTranslation();
+  return <span className="badge badge-test-model">{t("simulated.short")}</span>;
+}
+
+export function SimulatedBanner({ count }: { count?: number }) {
+  const { t } = useTranslation();
+  return (
+    <p className="notice notice-test-model" role="alert">
+      <strong>{t("simulated.short")}</strong>{" "}
+      {count === undefined ? t("simulated.script") : t("simulated.scripts", { count })}
+    </p>
+  );
+}
+
 /** A button that asks once more before running (re-running AI marking replaces what is shown). */
 export function ConfirmButton({
   label,

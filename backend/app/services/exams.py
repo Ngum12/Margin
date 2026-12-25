@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.clock import utcnow
 from app.db.models import (
     Exam,
     ExamStatus,
@@ -170,8 +171,10 @@ def update_exam_details(db: Session, actor: User, exam_id: int, changes: dict[st
 
 
 def replace_mark_scheme(
-    db: Session, actor: User, exam_id: int, scheme: MarkSchemeIn
+    db: Session, actor: User, exam_id: int, scheme: MarkSchemeIn, source: str = "editor"
 ) -> tuple[Exam, MarkSchemeReport]:
+    """Save the draft guide. Saving never approves: the saved content is kept as an unapproved
+    revision that the teacher approves explicitly (services.guide.approve)."""
     exam = get_visible_exam(db, actor, exam_id)
     if exam.status != ExamStatus.DRAFT:
         raise ConflictError(
@@ -220,6 +223,10 @@ def replace_mark_scheme(
         old_value=before,
         new_value=scheme.model_dump(),
     )
+    from app.services import guide
+
+    db.refresh(exam)
+    guide.record_saved(db, actor, exam, source)
     return exam, report
 
 
@@ -237,16 +244,21 @@ def set_status(db: Session, actor: User, exam_id: int, target: ExamStatus) -> Ex
             code="exam.has_scripts",
         )
     if target == ExamStatus.READY:
-        report = validation_of(exam)
-        if not report.is_ready:
-            raise ValidationFailedError(
-                "The mark scheme is not complete",
-                code="exam.not_ready",
-                issues=report.blocking + report.readiness,
-            )
+        # Readiness is the teacher's approval of one exact guide revision (V10-G2), never a
+        # status flip: use POST /api/exams/{id}/guide/approve with the digest shown.
+        raise ConflictError(
+            "Approve the marking guide to make the exam ready", code="guide.approval_required"
+        )
     before = exam.status.value
     if target == ExamStatus.DRAFT:
         exam.stack_policy = None
+        from app.services import guide
+
+        approved = guide.approved_revision(db, exam)
+        if approved is not None:
+            # Back to editing: the approval stays in history but no longer authorises grading.
+            approved.superseded_at = utcnow()
+        exam.approved_guide_revision_id = None
     exam.status = target
     audit.record(
         db,
@@ -274,6 +286,26 @@ def set_settings(db: Session, actor: User, exam_id: int, show_scheme_to_students
             old_value={"show_scheme_to_students": old},
             new_value={"show_scheme_to_students": show_scheme_to_students},
         )
+    return exam
+
+
+def set_comment_mode(db: Session, actor: User, exam_id: int, mode: str) -> Exam:
+    """Audited. Applies to plans made from now on. A finished plan keeps the mode it was drawn
+    under (recorded in the plan), so nothing already inked is drawn again."""
+    exam = get_visible_exam(db, actor, exam_id)
+    if exam.comment_mode == mode:
+        return exam
+    old = exam.comment_mode
+    exam.comment_mode = mode
+    audit.record(
+        db,
+        actor=actor,
+        entity_type="exam",
+        entity_id=exam.id,
+        action="comment_mode",
+        old_value={"comment_mode": old},
+        new_value={"comment_mode": mode},
+    )
     return exam
 
 

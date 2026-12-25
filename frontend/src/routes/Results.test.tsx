@@ -254,3 +254,26 @@ describe("results screen with test-model output", () => {
     expect(within(at(rows, 2)).queryByText(en.testModel.short)).not.toBeInTheDocument();
   });
 });
+
+describe("results screen with simulated model replies (v10.1)", () => {
+  for (const [language, words] of [
+    ["en", en],
+    ["fr", fr],
+  ] as const) {
+    it(`labels simulated scripts and says they are never returned, in ${language}`, async () => {
+      const api = fakeApi();
+      api.on("GET /api/auth/me", [200, me("teacher", language)]);
+      const data = results({ simulated_count: 1 });
+      data.rows = data.rows.map((row, index) => (index === 0 ? { ...row, simulated: true } : row));
+      api.on("GET /api/exams/7/results", [200, data]);
+      renderApp("/exams/7/results");
+
+      const banner = await screen.findByRole("alert");
+      expect(banner).toHaveTextContent(words.simulated.short);
+      expect(banner).toHaveTextContent(words.simulated.scripts_one.replace("{{count}}", "1"));
+      const rows = screen.getAllByRole("row");
+      expect(within(at(rows, 1)).getByText(words.simulated.short)).toBeInTheDocument();
+      expect(within(at(rows, 2)).queryByText(words.simulated.short)).not.toBeInTheDocument();
+    });
+  }
+});

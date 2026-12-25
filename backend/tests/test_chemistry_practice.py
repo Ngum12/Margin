@@ -34,7 +34,7 @@ def test_six_chemistry_papers(
     )
     monkeypatch.setattr(practice, "migrate", lambda: None)
     monkeypatch.setattr(practice, "make_engine", lambda settings: app.state.engine)
-    practice.setup(PASSWORD)
+    practice.setup(PASSWORD, approve=True)  # v10: the explicit practice teacher approval
     practice.setup()
     seen: Counter[str] = Counter()
     lock = Lock()

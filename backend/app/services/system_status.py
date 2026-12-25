@@ -39,6 +39,13 @@ _probe_lock = Lock()
 _probe: tuple[Settings, float, tuple[bool, date | None]] | None = None
 
 
+def forget_cloud_probe() -> None:
+    """After an administrator's own test: show its outcome, not the remembered one."""
+    global _probe
+    with _probe_lock:
+        _probe = None
+
+
 def _cloud_access(settings: Settings) -> tuple[bool, date | None]:
     global _probe
     with _probe_lock:
@@ -46,18 +53,24 @@ def _cloud_access(settings: Settings) -> tuple[bool, date | None]:
             return _probe[2]
         info: tuple[bool, date | None]
         try:
-            info = True, OpenAIClient(settings).shutdown_date()
+            from app.services import budget
+
+            with budget.call(purpose="metadata_probe", run_key="system_status"):
+                info = True, OpenAIClient(settings).shutdown_date()
         except (ModelUnavailableError, ModelOutputInvalidError):
             info = False, None
         _probe = settings, monotonic() + 60, info
         return info
 
 
-def model_server_status(settings: Settings) -> ModelServerStatus:
+def model_server_status(settings: Settings, cloud_state: str | None = None) -> ModelServerStatus:
+    """``cloud_state``: from ``budget.cloud_state``. When it is not "ready" no request may be
+    sent, so none is attempted."""
     if settings.ai_backend == "mock":
         return ModelServerStatus("mock", True, True, True)
     backend = "openai" if settings.cloud_marking else "ollama"
-    cloud_ok, shutdown = _cloud_access(settings) if settings.cloud_marking else (False, None)
+    ask = settings.cloud_marking and cloud_state in (None, "ready")
+    cloud_ok, shutdown = _cloud_access(settings) if ask else (False, None)
     client = OllamaClient(settings.model_base_url, MODEL_CHECK_TIMEOUT_SECONDS)
     try:
         models = client.list_models()

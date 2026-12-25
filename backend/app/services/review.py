@@ -63,7 +63,7 @@ from app.services.access import get_visible_exam, get_visible_script
 from app.services.ai_marking import script_is_done
 from app.services.decisions import current_decisions, exam_questions
 from app.services.page_counts import page_count_flag, typical_page_count
-from app.services.provenance import test_model_scripts
+from app.services.provenance import simulated_scripts, test_model_scripts
 from app.services.scoring import score_question
 from app.services.uploads import get_visible_page
 
@@ -93,6 +93,10 @@ def is_reviewable(script: Script) -> bool:
 def _editable_script(db: Session, actor: User, script_id: int) -> Script:
     script = get_visible_script(db, actor, script_id)
     _require_editable(script)
+    from app.services import guide
+
+    # Grading decisions need the teacher-approved guide; none while a clarification is open.
+    guide.require_usable(db, db.get_one(Exam, script.exam_id))
     return script
 
 
@@ -123,6 +127,10 @@ def _point_of_exam(db: Session, exam_id: int, point_id: int) -> MarkSchemePoint:
 
 
 def _decision_for(db: Session, script: Script, point: MarkSchemePoint) -> MarkDecision:
+    from app.services import guide
+
+    # A teacher decides only under the approved guide; the row records that revision (V10-G4).
+    revision_id = guide.require_usable(db, db.get_one(Exam, script.exam_id))
     decision = current_decisions(db, [script.id]).get((script.id, point.id))
     if decision is None:
         # Manual marking (or a question the AI failed): a row with no AI proposal.
@@ -131,9 +139,14 @@ def _decision_for(db: Session, script: Script, point: MarkSchemePoint) -> MarkDe
             mark_scheme_point_id=point.id,
             proposed_at=None,
             ai_run=script.ai_run,
+            guide_revision_id=revision_id,
         )
         db.add(decision)
         db.flush()
+    elif decision.guide_revision_id != revision_id:
+        # The teacher's own decision is made under the revision approved now; history keeps
+        # the earlier value through the audit entry of set_decision.
+        decision.guide_revision_id = revision_id
     return decision
 
 
@@ -530,6 +543,9 @@ def confirm(db: Session, actor: User, script_id: int) -> None:
 
     script = _editable_script(db, actor, script_id)
     require_complete(db, script.exam_id, script.student_id)
+    from app.services import guide
+
+    guide.require_current(db, db.get_one(Exam, script.exam_id), script)
     missing = undecided_points(db, script)
     if missing:
         raise ConflictError(
@@ -817,6 +833,7 @@ def _queue_items(db: Session, exam: Exam) -> tuple[list[QueueItemOut], int | Non
     summaries = _summaries(db, scripts, questions)
     times = review_times(db, [s.id for s in scripts])
     tested = test_model_scripts(db, [s.id for s in scripts])
+    simulated = simulated_scripts(db, [s.id for s in scripts])
 
     items = []
     for script in scripts:
@@ -848,6 +865,7 @@ def _queue_items(db: Session, exam: Exam) -> tuple[list[QueueItemOut], int | Non
                 review_seconds=time.wall_seconds if time else None,
                 active_seconds=time.active_seconds if time else None,
                 test_model=script.id in tested,
+                simulated=script.id in simulated,
             )
         )
     items.sort(key=_queue_order)
@@ -895,6 +913,7 @@ def queue(db: Session, actor: User, exam_id: int) -> QueueOut:
             sum(i.active_seconds or 0 for i in timed) / len(timed) if timed else None
         ),
         test_model_count=sum(1 for i in items if i.test_model),
+        simulated_count=sum(1 for i in items if i.simulated),
     )
 
 
@@ -1174,5 +1193,6 @@ def script_review(db: Session, actor: User, script_id: int) -> ScriptReviewOut:
         ),
         marked_on_earlier_text=edited_after,
         test_model=bool(test_model_scripts(db, [script.id])),
+        simulated=bool(simulated_scripts(db, [script.id])),
         ai_run=script.ai_run,
     )

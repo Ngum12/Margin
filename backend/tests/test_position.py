@@ -2,6 +2,7 @@
 
 import base64
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -118,7 +119,7 @@ def test_positioned_papers(
     )
     monkeypatch.setattr(practice, "migrate", lambda: None)
     monkeypatch.setattr(practice, "make_engine", lambda settings: app.state.engine)
-    practice.setup(PASSWORD)
+    practice.setup(PASSWORD, approve=True)  # v10: the explicit practice teacher approval
     practice.setup()
     teacher = ApiUser(app, "teacher")
     path = "/api/exams/1/stack"
@@ -342,8 +343,26 @@ def test_localisation_guards(risk: str, monkeypatch: pytest.MonkeyPatch) -> None
     placed = layout.marks[0]
     assert placed.placement == ("detail" if risk == "valid" else "margin")
     if risk == "valid":
-        assert (
-            3.7 <= ((placed.x * 210 + 1.8 - 110) ** 2 + (placed.y * 297 - 120) ** 2) ** 0.5 <= 9.51
-        )
+        # v10.2: the guard is the stroke's round footprint (CLEARANCE_MM), so a pocket 3.35 mm
+        # (the planner's nearest trial) from the location can be clear. Check the clearance
+        # itself: every stroke stays CLEARANCE_MM from every drawn ink pixel (6 px per mm).
+        from app.redpen.plotter import CLEARANCE_MM, shape
+
+        cx, cy = placed.x * 210 + 1.8, placed.y * 297
+        assert 3.35 <= ((cx - 110) ** 2 + (cy - 120) ** 2) ** 0.5 <= 9.51
+        gray = page.convert("L")
+        ink = [
+            (u / 6, v / 6)
+            for u in range(640, 680)
+            for v in range(700, 740)
+            if isinstance(value := gray.getpixel((u, v)), int) and value < 92
+        ]
+        samples = [
+            (x0 + (x1 - x0) * i / 50, y0 + (y1 - y0) * i / 50)
+            for (x0, y0), (x1, y1) in shape("cross", "", cx, cy)
+            for i in range(51)
+        ]
+        assert ink
+        assert min(math.dist(s, q) for s in samples for q in ink) >= CLEARANCE_MM
     else:
         assert placed.x * 210 < 30

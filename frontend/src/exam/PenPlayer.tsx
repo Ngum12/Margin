@@ -11,7 +11,16 @@ type Ink = {
   lines: Point[][];
 };
 type Sheet = { id: number; rotation: number; sha: string; items: Ink[] };
-export type Plan = { total: string; omitted: number; pages: Sheet[] };
+type SlipNote = { question: number; label: string; source: string; text: string };
+export type Plan = {
+  total: string;
+  omitted: number;
+  pages: Sheet[];
+  // v10 plan contract: notes with no blank space beside the answer, printed once on a slip.
+  comments?: { mode: string; slip: SlipNote[] };
+  // v10.1: a plan from simulated model replies is labelled on the player itself.
+  simulated?: boolean;
+};
 
 export function PenPlayer({
   code,
@@ -212,6 +221,11 @@ export function PenPlayer({
         <b>
           {code} · {plan.total}
         </b>
+        {plan.simulated && (
+          <span className="badge badge-test-model" role="note">
+            {t("simulated.pen")}
+          </span>
+        )}
         <span>{t("stack.pen.page", { page: page + 1, total: plan.pages.length })}</span>
         <strong>
           {complete ? t("stack.pen.complete") : label === "Σ" ? t("stack.pen.total") : label || "…"}
@@ -262,6 +276,18 @@ export function PenPlayer({
         {details + margins > 0 && <small>{t("stack.pen.positions", { details, margins })}</small>}
         {plan.omitted > 0 && <small>{t("stack.pen.omitted", { number: plan.omitted })}</small>}
       </div>
+      {plan.comments && plan.comments.slip.length > 0 && (
+        <section className="pen-slip" aria-label={t("stack.pen.slip")}>
+          <h4>{t("stack.pen.slip")}</h4>
+          <ul>
+            {plan.comments.slip.map((note) => (
+              <li key={note.question}>
+                <strong>{note.label}</strong> {note.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

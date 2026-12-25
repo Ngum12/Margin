@@ -333,7 +333,8 @@
       "change_pin": "Changez votre PIN initial.",
       "remark_closed": "Le délai de révision est terminé.",
       "remark_limit": "La limite de demandes est atteinte.",
-      "reason_required": "Indiquez le motif de modification des notes publiées."
+      "reason_required": "Indiquez le motif de modification des notes publiées.",
+      "simulated": "Ces résultats proviennent de réponses de modèle simulées. Ils ne peuvent jamais être publiés aux élèves."
     },
     "roster": {
       "invalid": "Lecture impossible. Utilisez une colonne Nom en XLSX/CSV ou modifiez l’aperçu.",
@@ -352,6 +353,30 @@
     "scan": {
       "read_busy": "La lecture de cette page est en cours.",
       "master_mismatch": "Vérifiez le code complet et le numéro de page sur le sujet original de cet examen."
+    },
+    "guide": {
+      "not_approved": "Un enseignant doit d'abord approuver le barème de cet examen.",
+      "clarification_pending": "Une précision du barème attend son approbation. La correction est suspendue.",
+      "changed": "Le barème enregistré ne correspond plus à la révision approuvée. Approuvez-le de nouveau.",
+      "stale_script": "Cette copie a été corrigée avec une révision antérieure du barème. Vérifiez-la d'abord.",
+      "approval_required": "Approuvez le barème pour rendre l'examen prêt.",
+      "digest_mismatch": "Le barème a changé depuis l'affichage de cette page. Relisez-le avant d'approuver.",
+      "not_teacher": "Seul l'enseignant de l'examen peut approuver son barème.",
+      "structure_locked": "Les questions et la mise en page imprimée ne peuvent plus changer après les scans.",
+      "unchanged": "La précision ne change rien.",
+      "no_clarification": "Aucune précision n'est en attente.",
+      "follow_up_reopen": "Le barème approuvé a modifié ces critères. Rouvrez la copie pour en décider."
+    },
+    "print": {
+      "simulated": "Ces résultats proviennent de réponses de modèle simulées. Ils ne sont jamais imprimés comme retour."
+    },
+    "cloud": {
+      "not_selected": "La correction en ligne n'est pas sélectionnée. Définissez MARGIN_MARKING_PROVIDER=openai et MARGIN_AI_BACKEND=ollama dans .env, puis redémarrez Margin.",
+      "key_missing": "Aucune clé API n'est configurée. Ajoutez MARGIN_OPENAI_API_KEY au fichier .env du serveur et redémarrez Margin.",
+      "price_missing": "Les prix du modèle manquent ou ne sont pas valides. Définissez les deux prix dans .env et redémarrez Margin.",
+      "confirmation_required": "Cochez la confirmation avant d'autoriser ce montant.",
+      "budget_changed": "Le montant autorisé a changé depuis l'affichage de cette page. Vérifiez-le et réessayez.",
+      "test_approval": "Approuvez d'abord le coût de la requête de test."
     }
   },
   "issues": {
@@ -405,6 +430,11 @@
     "scheme": {
       "rules_invalid": "Vérifiez les clés uniques, les dépendances de méthode, les cycles et les limites des groupes.",
       "numbering": "Vérifiez la numérotation avec l’original (par exemple 1(a)(ii))."
+    },
+    "guide": {
+      "structure_locked": "Cette partie ne peut plus changer après les scans.",
+      "mark_exceeds_criterion": "La note finale dépasse la nouvelle valeur du critère.",
+      "point_undecided": "Un nouveau critère n'a pas encore de décision."
     }
   },
   "examTabs": {
@@ -750,6 +780,13 @@
     "scripts_one": "{{count}} copie a été lue ou notée par le modèle de test, qui ne lit pas l'écriture manuscrite. Relancez la correction par IA avec le vrai modèle avant de réviser.",
     "scripts_other": "{{count}} copies ont été lues ou notées par le modèle de test, qui ne lit pas l'écriture manuscrite. Relancez la correction par IA avec le vrai modèle avant de réviser."
   },
+  "simulated": {
+    "short": "Réponses simulées : pas une vraie correction par IA",
+    "script": "Les notes de cette copie proviennent de réponses de modèle simulées. Elles servent uniquement à l'entraînement et à l'évaluation et ne peuvent jamais être imprimées comme retour ni publiées aux élèves.",
+    "scripts_one": "{{count}} copie a été notée à partir de réponses de modèle simulées. Entraînement et évaluation uniquement : jamais imprimée comme retour ni publiée aux élèves.",
+    "scripts_other": "{{count}} copies ont été notées à partir de réponses de modèle simulées. Entraînement et évaluation uniquement : jamais imprimées comme retour ni publiées aux élèves.",
+    "pen": "Plan de stylo virtuel issu de réponses de modèle simulées"
+  },
   "rerun": {
     "script": "Relancer la correction par IA",
     "scriptQuestion": "Relire et renoter cette copie ? Vos décisions sur les propositions actuelles sont conservées dans l'historique, et vous révisez les nouvelles propositions.",
@@ -894,7 +931,9 @@
       "spare": "Feuille supplémentaire : confirmez l’élève et le numéro de page.",
       "retired_sheet": "Cette feuille a été remplacée. Vérifiez le nombre de pages prévu.",
       "duplicate_page": "Cette page numérotée est déjà reçue. Vérifiez les doublons.",
-      "candidate": "Page de sujet : lecture du numéro de candidat en attente."
+      "candidate": "Page de sujet : lecture du numéro de candidat en attente.",
+      "reverse_check": "Verso d’une feuille distribuée portant une trace, ou aux codes illisibles. Vérifiez-le : il peut contenir une réponse.",
+      "blank_reverse": "Verso vierge d’une feuille imprimée sur une face. Conservé avec le scan."
     },
     "selectStudents": "Choisir les élèves",
     "printSelected": "Imprimer la sélection",
@@ -908,7 +947,9 @@
     "markAbsent": "Noter absent",
     "undoAbsence": "Annuler l’absence",
     "removeBatch": "Retirer le lot du travail en cours (original conservé)",
-    "discardPage": "Écarter cette page"
+    "discardPage": "Écarter cette page",
+    "blankBack": "Ce verso est vierge",
+    "blankBackAsk": "Confirmer que la page {{page}} est un verso vierge ? Elle reste dans le dossier du scan et vous pourrez revenir sur ce choix."
   },
   "answerSheets": {
     "title": "Feuilles de réponse QR",
@@ -1359,7 +1400,8 @@
       "notice": "Le traitement continue après la fermeture de cet onglet. Aucune encre physique.",
       "finish": "Voir la correction",
       "total": "Total",
-      "alt": "Copie avec les annotations du stylo virtuel"
+      "alt": "Copie avec les annotations du stylo virtuel",
+      "slip": "Fiche de commentaires : notes sans place à côté de la réponse"
     },
     "modes": {
       "f100c1": "Automatique · F100C1 virtuel",
@@ -1384,6 +1426,8 @@
     "pilot": "Pilote. La confiance est estimée. Impression sur feuilles neuves. La publication reste séparée. Les tâches déjà envoyées restent en file.",
     "hardware": "Réglages du matériel",
     "holds": "Copies à vérifier ({{number}})",
+    "reverseChecks": "{{number}} verso(s) de feuilles distribuées à vérifier avant de les écarter.",
+    "clarifyGroup": "Question {{label}} : méthode non prévue par le barème ({{number}} copies). Une seule précision les règle toutes.",
     "retry": "Relancer les tâches échouées ({{number}})",
     "retried": "{{number}} tâches relancées.",
     "saved": "Réglages enregistrés.",
@@ -1409,7 +1453,13 @@
       "evidence": "Vérifier la preuve",
       "uncertain": "Lecture incertaine",
       "rules": "Vérifier les règles",
-      "visual": "Vérifier l’image"
+      "visual": "Vérifier l’image",
+      "penGuide": "Approuvez d'abord le barème actuel",
+      "notation": "Vérifiez la notation : chiffres, séparateur décimal, unités ou symboles",
+      "unit": "Une unité manquante ne coûte un point que si le barème l’exige",
+      "continuation": "Feuille de suite pas encore reliée à la question",
+      "late_continuation": "Feuille reçue après confirmation : à traiter avant toute sortie",
+      "clarification": "Méthode non prévue par le barème : une seule précision pour la question"
     },
     "visual": "Évaluation visuelle. Comparez les observations à la copie. [!] indique un désaccord.",
     "noVisual": "Pas de proposition visuelle fiable. Examinez la réponse.",
@@ -1420,7 +1470,21 @@
     "readyToReturn": "Prêtes à rendre",
     "returned": "Rendues",
     "recoverable": "Échecs récupérables",
-    "pointsLine": "{{verified}} vérifiés · {{pending}} en attente d’un enseignant"
+    "pointsLine": "{{verified}} vérifiés · {{pending}} en attente d’un enseignant",
+    "guideGroup": "Précision du barème nécessaire ({{number}} copies, une seule décision)",
+    "guideOpen": "Ouvrir le barème",
+    "stateLabel": "État de la pile",
+    "state": {
+      "failure": "Échec : les nouvelles tentatives sont épuisées ou une étape a échoué. Ouvrez les copies ci-dessous.",
+      "action": "Action de l’enseignant requise",
+      "penBlocked": "Notation terminée. Le stylo virtuel est bloqué pour les copies ci-dessous.",
+      "evidence": "En attente de preuves : une feuille de suite est attendue. Rien à faire pour l’instant.",
+      "processing": "Traitement en cours",
+      "virtualReturned": "Retour virtuel terminé. Simulation uniquement, sans encre.",
+      "complete": "Notation terminée",
+      "empty": "Aucune copie reçue pour l’instant",
+      "cloudHold": "En attente de l'administrateur : la correction en ligne est suspendue"
+    }
   },
   "holdCause": {
     "illegible_handwriting": "L’écriture n’a pas pu être lue de façon fiable",
@@ -1442,5 +1506,150 @@
     "yes": "conforme au barème",
     "no": "non conforme au barème",
     "unknown": "impossible à juger"
+  },
+  "guide": {
+    "title": "Approbation du barème",
+    "state": {
+      "draft": "Pas encore approuvé. Margin ne corrige, ne valide, n'annote et ne publie rien avant que vous approuviez ce barème exact.",
+      "approved": "Approuvé. Margin corrige uniquement avec cette révision.",
+      "clarification_pending": "Une précision attend votre approbation. La correction, la validation, l'annotation et la publication sont suspendues. Les nouveaux scans restent acceptés.",
+      "changed": "Le barème enregistré ne correspond plus à la révision approuvée. Relisez-le et approuvez-le de nouveau.",
+      "legacy_unapproved": "Cet examen a été créé avant l'approbation du barème. Relisez les critères et approuvez-les pour continuer. Les scans restent acceptés."
+    },
+    "revision": "Révision {{number}} · {{digest}}",
+    "approvedBy": "Approuvé par {{name}} le {{date}}",
+    "neverApproves": "Téléverser un barème, générer un brouillon, enregistrer ou lancer une pile ne vaut jamais approbation.",
+    "reviewed": "J'ai vérifié chaque critère, chaque note et chaque variante acceptée par rapport à la source.",
+    "approve": "Approuver ce barème",
+    "approveClarification": "Approuver la précision",
+    "withdraw": "Retirer la précision",
+    "approved": "Barème approuvé.",
+    "saveFirst": "Enregistrez d'abord vos modifications. Vous approuvez exactement ce qui est enregistré.",
+    "fixFirst": "Corrigez les problèmes ci-dessus avant d'approuver.",
+    "pendingTitle": "Précision proposée (révision {{number}})",
+    "changedPoint": "Modifié",
+    "propose": "Proposer une précision",
+    "proposeHelp": "Les questions et la mise en page imprimée restent fixes. Vous pouvez reformuler des critères, ajouter des variantes acceptées, modifier des notes ou ajouter un critère. Toutes les copies concernées sont recorrigées après approbation.",
+    "submitClarification": "Soumettre la précision pour approbation",
+    "cancel": "Annuler",
+    "remarked": "{{count}} copies non validées seront recorrigées avec la nouvelle révision.",
+    "followUpTitle": "Copies validées à vérifier",
+    "followUpHelp": "Ces copies ont été validées avec une révision antérieure. Margin ne les modifie pas, ne les annote pas de nouveau et ne les publie pas avant votre décision.",
+    "open": "Ouvrir la copie {{id}}",
+    "accept": "Les notes sont maintenues",
+    "accepted": "Enregistré."
+  },
+  "comments": {
+    "mode": "Commentaires sur les copies rendues",
+    "off": "Désactivés : notes seulement",
+    "selective": "Sélectifs : vos notes et quelques remarques brèves",
+    "teacher_only": "Uniquement les notes que vous écrivez",
+    "help": "Au plus un commentaire bref par question, un par face et deux par copie. Ils s'écrivent dans un espace libre à côté de la réponse, sinon une seule fois sur une fiche. Un point incertain n'en reçoit jamais."
+  },
+  "cloud": {
+    "title": "Modèle d'IA et dépenses",
+    "intro": "La correction en ligne envoie des réponses recadrées à un service payant. Margin n'envoie rien tant qu'un administrateur n'a pas autorisé un montant ici. La correction locale avec Ollama est gratuite et n'est pas concernée.",
+    "provider": "Fournisseur",
+    "model": "Modèle",
+    "credentials": "Clé API",
+    "keyYes": "Configurée sur le serveur",
+    "keyNo": "Non configurée",
+    "providers": {
+      "openai": "OpenAI (en ligne, payant)",
+      "ollama": "Ollama (dans l'école, sans frais)",
+      "mock": "Modèle de test (pas de vraie correction)"
+    },
+    "prices": "Prix utilisés",
+    "priceLine": "{{input}} en entrée · {{output}} en sortie, par million de jetons",
+    "priceNo": "Non configurés",
+    "limit": "Total autorisé",
+    "spent": "Dépenses estimées",
+    "pending": "Envoyé, réponse attendue",
+    "unconfirmed": "Coût non confirmé",
+    "unconfirmedHelp_one": "{{count}} requête s'est terminée sans relevé de consommation. Margin la compte à sa réservation entière, jamais comme gratuite.",
+    "unconfirmedHelp_other": "{{count}} requêtes se sont terminées sans relevé de consommation. Margin compte chacune à sa réservation entière, jamais comme gratuite.",
+    "remaining": "Restant",
+    "requests": "Requêtes enregistrées",
+    "simulated": "La simulation est active. Les réponses sont générées pour les tests et ne viennent pas d'un vrai modèle.",
+    "state": {
+      "off": "La correction en ligne n'est pas sélectionnée. Margin utilise le modèle local ou de test.",
+      "no_key": "Aucune clé API n'est configurée. La correction en ligne ne peut pas démarrer.",
+      "price_unknown": "Verrouillé : les prix du modèle ne sont pas configurés.",
+      "price_invalid": "Verrouillé : un prix configuré n'est pas valide. Les prix doivent être supérieurs à zéro.",
+      "not_authorised": "Verrouillé : aucun montant n'est autorisé.",
+      "cloud_paused": "Suspendu par un administrateur. Aucune nouvelle requête n'est envoyée.",
+      "approval_changed": "Verrouillé : le modèle ou ses prix ont changé depuis l'autorisation. Approuvez-les à nouveau.",
+      "budget_exhausted": "Le montant autorisé est épuisé. Le travail attend et reprend dès qu'un montant plus élevé est autorisé.",
+      "ready": "Prêt. La correction en ligne peut envoyer des requêtes."
+    },
+    "hold": {
+      "off": "",
+      "no_key": "La correction en ligne n'a pas de clé API. Contactez l'administrateur.",
+      "price_unknown": "La correction en ligne attend qu'un administrateur configure les prix du modèle.",
+      "price_invalid": "La correction en ligne attend qu'un administrateur corrige les prix du modèle.",
+      "not_authorised": "La correction en ligne attend qu'un administrateur autorise des dépenses.",
+      "cloud_paused": "Un administrateur a suspendu la correction en ligne.",
+      "approval_changed": "La correction en ligne attend qu'un administrateur approuve le nouveau modèle ou les nouveaux prix.",
+      "budget_exhausted": "La limite de dépenses en ligne est atteinte. Demandez à l'administrateur d'autoriser davantage."
+    },
+    "heldJobs_one": "{{count}} copie est en attente. Son scan et les questions terminées sont conservés, et aucune note n'a été mise à zéro.",
+    "heldJobs_other": "{{count}} copies sont en attente. Leurs scans et les questions terminées sont conservés, et aucune note n'a été mise à zéro.",
+    "openSettings": "Ouvrir Modèle d'IA et dépenses",
+    "setupTitle": "Comment configurer la clé API",
+    "setup1": "Créez une clé dans votre propre projet chez le fournisseur. Fixez-y aussi une limite de dépenses.",
+    "setup2": "Sur l'ordinateur de Margin, ouvrez le fichier .env du dossier Margin et ajoutez ces lignes avec votre clé et les prix actuels du fournisseur :",
+    "setup3": "Enregistrez le fichier et redémarrez Margin. La clé reste sur le serveur. Elle n'est jamais saisie, affichée ni stockée dans cette page ou dans la base de données.",
+    "budgetTitle": "Autoriser des dépenses",
+    "newLimit": "Nouveau total autorisé (dollars américains)",
+    "newLimitHelp": "C'est le total depuis l'installation, pas un montant supplémentaire. Déjà utilisé : {{used}}. Saisissez 0 pour retirer l'autorisation.",
+    "ceiling": "Margin réserve jusqu'à {{amount}} avant chaque requête, puis enregistre le coût déclaré.",
+    "confirm": "J'autorise Margin à dépenser jusqu'à {{amount}} au total avec {{model}} aux prix affichés.",
+    "authorise": "Autoriser {{amount}}",
+    "reduce": "Réduire à {{amount}}",
+    "saved": "Total autorisé enregistré.",
+    "disclaimer": "Ce sont les estimations et les contrôles de Margin. Ils ne peuvent pas garantir la facture du fournisseur. Fixez aussi une limite stricte dans le projet du fournisseur.",
+    "pause": "Suspendre la correction en ligne",
+    "resume": "Reprendre la correction en ligne",
+    "pauseHelp": "La suspension arrête immédiatement les nouvelles requêtes. Les requêtes déjà envoyées se terminent et sont comptées.",
+    "pausedNow": "La correction en ligne est suspendue.",
+    "resumedNow": "La correction en ligne a repris.",
+    "testTitle": "Tester la connexion",
+    "testFree": "Vérifier l'accès (sans frais)",
+    "testFreeHelp": "Vérifie la clé et le nom du modèle. N'envoie aucune réponse d'élève.",
+    "testPaid": "Envoyer une requête de test payante",
+    "testPaidHelp": "Envoie une image générée, jamais des données de l'école, pour vérifier tout le parcours.",
+    "testConfirm": "J'approuve une requête de test coûtant au plus {{amount}}.",
+    "testOk": "La connexion fonctionne.",
+    "testCost": "Coût enregistré : {{amount}}.",
+    "testNeedsBudget": "Autorisez d'abord un montant. Aucune requête ne quitte Margin avant cela.",
+    "lastProblem": "Dernier problème de requête",
+    "problem": {
+      "credentials": "Le fournisseur a refusé la clé API. Vérifiez MARGIN_OPENAI_API_KEY dans .env et redémarrez Margin.",
+      "permission": "La clé n'a pas l'autorisation pour ce modèle ou pour l'API Responses. Vérifiez le projet du fournisseur.",
+      "model": "Le modèle n'est pas disponible pour ce projet, ou sa version a changé. Vérifiez MARGIN_OPENAI_MODEL.",
+      "quota": "Le fournisseur a refusé pour une raison de débit ou de quota. Vérifiez la facturation et les limites du projet.",
+      "rejected": "Le fournisseur a rejeté la requête. Vérifiez que le modèle accepte les images et les sorties structurées.",
+      "service": "Le fournisseur a rencontré un problème. Margin réessaie automatiquement.",
+      "network": "Le fournisseur n'a pas pu être joint à temps. Vérifiez la connexion Internet et le pare-feu.",
+      "interrupted": "Margin s'est arrêté avant d'enregistrer la réponse. La réservation entière est comptée.",
+      "reply": "La réponse du fournisseur n'était pas utilisable.",
+      "budget_exhausted": "Le montant autorisé est trop faible pour cette requête.",
+      "cloud_paused": "La correction en ligne est suspendue.",
+      "approval_changed": "Le modèle ou ses prix ont changé. Approuvez à nouveau le montant.",
+      "price_unknown": "Les prix du modèle ne sont pas configurés.",
+      "price_invalid": "Un prix configuré n'est pas valide."
+    },
+    "historyTitle": "Historique des modifications",
+    "historyEmpty": "Aucune modification. Le montant autorisé commence à zéro.",
+    "historyBy": "{{name}}, {{date}}",
+    "system": "Margin",
+    "action": {
+      "budget_increased": "Total autorisé augmenté de {{old}} à {{new}}",
+      "budget_reduced": "Total autorisé réduit de {{old}} à {{new}}",
+      "budget_approved": "Modèle et prix approuvés à nouveau, total {{new}}",
+      "cloud_paused": "Correction en ligne suspendue",
+      "cloud_resumed": "Correction en ligne reprise",
+      "connection_tested": "Connexion testée"
+    }
   }
 }

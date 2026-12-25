@@ -129,12 +129,45 @@ export interface ExamSummary {
   show_scheme_to_students: boolean;
 }
 
+export interface GuideRevision {
+  number: number;
+  source: "editor" | "upload" | "generated" | "clarification" | "legacy";
+  digest: string;
+  created_at: string;
+  approved_at: string | null;
+  approved_by: string | null;
+}
+
+/** The teacher-approved guide contract (v10): what grading may use and the next action. */
+export interface GuideState {
+  state: "draft" | "approved" | "clarification_pending" | "changed" | "legacy_unapproved";
+  next_action: "approve" | "approve_clarification" | "follow_up" | "none";
+  digest: string;
+  approved: GuideRevision | null;
+  pending: GuideRevision | null;
+  pending_scheme: MarkSchemeInput | null;
+  follow_up_script_ids: number[];
+}
+
+export type GuideSource = "editor" | "upload" | "generated";
+
+export interface GuideApproval {
+  exam: ExamDetail;
+  remarked_script_ids: number[];
+  follow_up_script_ids: number[];
+  adopted_decisions: number;
+}
+
+export type CommentMode = "off" | "selective" | "teacher_only";
+
 export interface ExamDetail extends ExamSummary {
+  comment_mode?: CommentMode;
   questions: (Omit<QuestionInput, "points"> & {
     id: number;
     points: (PointInput & { id: number })[];
   })[];
   validation: ValidationReport;
+  guide: GuideState;
 }
 
 export interface ImportPreview {
@@ -231,6 +264,8 @@ export interface SystemStatus {
   marker_model: string;
   marker_model_installed: boolean;
   marker_shutdown_date?: string | null;
+  // v10.2: why cloud marking can or cannot send work now. "off" for local and test models.
+  cloud_state?: string;
 }
 
 export interface AiStatus {
@@ -239,6 +274,7 @@ export interface AiStatus {
   jobs_queued: number;
   jobs_running: number;
   jobs_failed: number;
+  jobs_held?: number;
   system: SystemStatus;
 }
 
@@ -283,6 +319,7 @@ export interface QueueItem {
   review_seconds: number | null;
   active_seconds: number | null;
   test_model: boolean;
+  simulated?: boolean;
 }
 
 export interface Queue {
@@ -296,6 +333,7 @@ export interface Queue {
   average_review_seconds: number | null;
   average_active_seconds: number | null;
   test_model_count: number;
+  simulated_count?: number;
 }
 
 export interface TranscriptionVersion {
@@ -416,6 +454,8 @@ export interface ScriptReview {
   marked_on_earlier_text: boolean;
   // Output from a test model (Mock): never real AI marking.
   test_model: boolean;
+  // v10.1: marks from simulated model replies (never a live AI reading).
+  simulated?: boolean;
   ai_run: number;
 }
 
@@ -451,6 +491,7 @@ export interface Results {
     total: number | null;
     percentage: number | null;
     test_model: boolean;
+    simulated?: boolean;
   }[];
   max_total: number;
   average_total: number | null;
@@ -461,6 +502,7 @@ export interface Results {
   average_active_seconds: number | null;
   class_pdfs: ExportJob[];
   test_model_count: number;
+  simulated_count?: number;
 }
 
 export interface TrainingExport {

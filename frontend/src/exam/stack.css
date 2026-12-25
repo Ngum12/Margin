@@ -302,3 +302,15 @@
   display: block;
   margin: 3px 0;
 }
+
+/* v10.2: one headline state for the stack. Text carries the meaning; colour only supports it. */
+.stack-state {
+  margin: 0.5rem 0;
+  font-weight: 600;
+}
+.stack-state-failure,
+.stack-state-action,
+.stack-state-penBlocked {
+  border-left: 4px solid currentColor;
+  padding-left: 0.5rem;
+}

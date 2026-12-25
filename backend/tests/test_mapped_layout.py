@@ -137,3 +137,87 @@ def test_invalid_geometry_is_refused_without_marks(
     layout = mapped_layout(_page(size), _boxes() if boxes is None else boxes, mapping)
     assert not layout.placed, case
     assert layout.marks == [], case
+
+
+# v10: non-finite, degenerate and overflowing mappings, and invalid boxes, take the same safe
+# refusal as other unusable geometry: no marks, no exception, and the next page is unaffected.
+
+INF = float("inf")
+NAN = float("nan")
+
+
+def _with_part(value: float, part: int) -> tuple[complex, complex]:
+    parts = [float(PX), 0.0, 0.0, 0.0]  # a.real, a.imag, b.real, b.imag
+    parts[part] = value
+    return complex(parts[0], parts[1]), complex(parts[2], parts[3])
+
+
+@pytest.mark.parametrize("part", [0, 1, 2, 3], ids=["a.real", "a.imag", "b.real", "b.imag"])
+@pytest.mark.parametrize("value", [NAN, INF, -INF], ids=["nan", "+inf", "-inf"])
+def test_non_finite_mapping_components_are_refused(value: float, part: int) -> None:
+    layout = mapped_layout(_page(), _boxes(), _with_part(value, part))
+    assert not layout.placed
+    assert layout.marks == []
+
+
+@pytest.mark.parametrize(
+    "mapping",
+    [
+        (complex(1e308, 1e308), 0j),  # the corner arithmetic overflows to infinity
+        (complex(1e12, 0), 0j),  # finite but absurd scale
+        (complex(1e-9, 0), 0j),  # degenerate: the whole page collapses to a point
+        (complex(-PX, 0), 0j),  # mirrored page
+        (PX * complex(0.866, 0.5), 0j),  # rotated 30 degrees: the spans assume upright
+        (complex(PX, 0), complex(1e300, 1e300)),  # finite offset far outside the scan
+    ],
+    ids=["overflow", "huge-scale", "degenerate", "mirrored", "rotated-30", "far-offset"],
+)
+def test_unusable_finite_mappings_are_refused(mapping: tuple[complex, complex]) -> None:
+    layout = mapped_layout(_page(), _boxes(), mapping)
+    assert not layout.placed
+    assert layout.marks == []
+
+
+@pytest.mark.parametrize(
+    ("left", "top", "height"),
+    [
+        (NAN, 62, 92),
+        (27, INF, 92),
+        (27, 62, -INF),
+        (27, 62, 0),
+        (27, 62, -10),
+        (-5, 62, 92),
+        (215, 62, 92),
+        (27, 300, 20),
+        (1e308, 62, 92),
+    ],
+)
+def test_invalid_boxes_are_refused(left: float, top: float, height: float) -> None:
+    bad = MappedAnswer(_question(1, ["tick"]), left, top, height, "working")
+    layout = mapped_layout(_page(), [bad, *_boxes()[1:]], (PX + 0j, 0j))
+    assert not layout.placed
+    assert layout.marks == []
+
+
+def test_blank_or_degenerate_pages_are_refused() -> None:
+    for size in ((1, 1), (1, 2)):
+        assert not mapped_layout(_page(size), _boxes(), (PX + 0j, 0j)).placed
+
+
+def test_a_slightly_tilted_registered_page_is_still_placed() -> None:
+    tilt = complex(1, 0.035)  # about 2 degrees, inside the registration tolerance
+    layout = mapped_layout(_page(), _boxes(), (PX * tilt / abs(tilt), 0j))
+    assert layout.placed
+    for box in _boxes():
+        assert len(_signs(layout, box.question.question_id)) == len(box.question.points)
+
+
+def test_a_refused_page_does_not_stop_the_next_valid_page() -> None:
+    pages = [
+        (_page(), (complex(NAN, 0), 0j)),
+        (_page(), (complex(INF, 0), 0j)),
+        (_page(), (PX + 0j, 0j)),
+    ]
+    layouts = [mapped_layout(image, _boxes(), mapping) for image, mapping in pages]
+    assert [layout.placed for layout in layouts] == [False, False, True]
+    assert layouts[2].marks == mapped_layout(_page(), _boxes(), (PX + 0j, 0j)).marks

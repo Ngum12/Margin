@@ -194,17 +194,17 @@ def draw_script(
             MARGIN,
             PAGE_H - MARGIN - 5 * mm,
             heading,
-            PAGE_W - 2 * MARGIN - (230 if result.test_model else 0),
+            PAGE_W - 2 * MARGIN - (230 if result.test_model or result.simulated else 0),
             9,
             FONT,
         )
-        if result.test_model:
+        if result.test_model or result.simulated:
             canvas.setFillColorRGB(0.75, 0.1, 0.1)
             canvas.setFont(BOLD, 11)
             canvas.drawRightString(
                 PAGE_W - MARGIN,
                 PAGE_H - MARGIN - 5 * mm,
-                fonts.printable(words["test_model"].upper()),
+                fonts.printable(words["test_model" if result.test_model else "simulated"].upper()),
             )
             canvas.setFillColorRGB(0, 0, 0)
         box = cover_box if page.is_cover else answer_box
@@ -272,7 +272,13 @@ def draw_script(
             PAGE_W - 2 * MARGIN,
             9,
         )
-        title = words["test_model"] if result.test_model else words["results"]
+        title = (
+            words["test_model"]
+            if result.test_model
+            else words["simulated"]
+            if result.simulated
+            else words["results"]
+        )
         _strip(canvas, result, overflow[offset : offset + 90], title, words)
         _footer(canvas, result, words)
         canvas.showPage()

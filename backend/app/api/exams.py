@@ -1,8 +1,11 @@
+from typing import Literal
+
 from fastapi import APIRouter, Request
+from pydantic import Field
 from sqlalchemy.orm import object_session
 
-from app.api.deps import CurrentUser, DbSession
-from app.db.models import Exam, ScriptStatus
+from app.api.deps import AppSettings, CurrentUser, DbSession
+from app.db.models import Exam, GuideRevision, ScriptStatus, User
 from app.errors import Issue, ValidationFailedError
 from app.marks import from_half_marks
 from app.schemas.common import ApiModel, IssueOut
@@ -12,6 +15,8 @@ from app.schemas.exams import (
     ExamStatusIn,
     ExamSummaryOut,
     ExamUpdateIn,
+    GuideRevisionOut,
+    GuideStateOut,
     ImportPreviewOut,
     PointOut,
     QuestionOut,
@@ -21,6 +26,7 @@ from app.schemas.exams import (
 )
 from app.schemas.mark_scheme import MarkSchemeIn, PointGroup, PointRules
 from app.services import exams as exam_service
+from app.services import guide as guide_service
 from app.services.mark_scheme import MarkSchemeReport, validate_mark_scheme
 from app.services.mark_scheme_import import MAX_CSV_BYTES, decode_csv, parse_mark_scheme_csv
 from app.services.uploads import script_status_counts
@@ -64,8 +70,42 @@ def _summary_out(exam: Exam, counts: ScriptCounts | None = None) -> ExamSummaryO
         total_marks=from_half_marks(exam_service.total_half_marks(exam)),
         scripts=counts,
         updated_at=exam.updated_at,
+        comment_mode=exam.comment_mode,
         auto_start_marking=exam.auto_start_marking,
         show_scheme_to_students=exam.show_scheme_to_students,
+    )
+
+
+def _revision_out(revision: GuideRevision | None) -> GuideRevisionOut | None:
+    if revision is None:
+        return None
+    db = object_session(revision)
+    approver = db.get(User, revision.approved_by_id) if db and revision.approved_by_id else None
+    return GuideRevisionOut(
+        number=revision.number,
+        source=revision.source,
+        digest=revision.digest,
+        created_at=revision.created_at,
+        approved_at=revision.approved_at,
+        approved_by=approver.display_name if approver else None,
+    )
+
+
+def _guide_out(exam: Exam) -> GuideStateOut:
+    db = object_session(exam)
+    if db is None:  # pragma: no cover - every exam here was loaded through a session
+        raise RuntimeError("exam is detached")
+    state = guide_service.state_of(db, exam)
+    return GuideStateOut(
+        state=state.state,
+        next_action=state.next_action,
+        digest=state.pending.digest if state.pending else state.stored_digest,
+        approved=_revision_out(state.approved),
+        pending=_revision_out(state.pending),
+        pending_scheme=MarkSchemeIn.model_validate(state.pending.content)
+        if state.pending
+        else None,
+        follow_up_script_ids=state.follow_up,
     )
 
 
@@ -97,6 +137,7 @@ def _detail_out(exam: Exam) -> ExamDetailOut:
             for q in exam.questions
         ],
         validation=_report_out(exam_service.validation_of(exam)),
+        guide=_guide_out(exam),
     )
 
 
@@ -146,9 +187,14 @@ def update_exam(
 
 @router.put("/exams/{exam_id}/mark-scheme")
 def replace_mark_scheme(
-    exam_id: int, data: MarkSchemeIn, db: DbSession, user: CurrentUser
+    exam_id: int,
+    data: MarkSchemeIn,
+    db: DbSession,
+    user: CurrentUser,
+    source: Literal["editor", "upload", "generated"] = "editor",
 ) -> ExamDetailOut:
-    exam, _ = exam_service.replace_mark_scheme(db, user, exam_id, data)
+    """Save the draft guide. Never approves (V10-G2)."""
+    exam, _ = exam_service.replace_mark_scheme(db, user, exam_id, data, source)
     db.flush()
     db.refresh(exam)
     return _detail_out(exam)
@@ -166,11 +212,78 @@ def update_settings(
     return _detail_out(exam_service.set_settings(db, user, exam_id, body.show_scheme_to_students))
 
 
+class CommentModeIn(ApiModel):
+    mode: Literal["off", "selective", "teacher_only"]
+
+
+@router.put("/exams/{exam_id}/comment-mode")
+def update_comment_mode(
+    exam_id: int, body: CommentModeIn, db: DbSession, user: CurrentUser
+) -> ExamDetailOut:
+    """Comments on returned scripts: off, selective or the teacher's notes only."""
+    exam = exam_service.set_comment_mode(db, user, exam_id, body.mode)
+    db.flush()
+    return _detail_out(exam)
+
+
 @router.put("/exams/{exam_id}/status")
 def set_status(exam_id: int, data: ExamStatusIn, db: DbSession, user: CurrentUser) -> ExamDetailOut:
     exam = exam_service.set_status(db, user, exam_id, data.status)
     db.flush()
     return _detail_out(exam)
+
+
+class GuideApproveIn(ApiModel):
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class GuideApprovalOut(ApiModel):
+    exam: ExamDetailOut
+    remarked_script_ids: list[int]
+    follow_up_script_ids: list[int]
+    adopted_decisions: int
+
+
+@router.post("/exams/{exam_id}/guide/approve")
+def approve_guide(
+    exam_id: int, data: GuideApproveIn, db: DbSession, user: CurrentUser, settings: AppSettings
+) -> GuideApprovalOut:
+    """The teacher approves exactly the guide shown, identified by its digest."""
+    result = guide_service.approve(
+        db, user, exam_id, data.digest, max_attempts=settings.job_max_attempts
+    )
+    db.flush()
+    db.refresh(result.exam)
+    return GuideApprovalOut(
+        exam=_detail_out(result.exam),
+        remarked_script_ids=result.remarked,
+        follow_up_script_ids=result.follow_up,
+        adopted_decisions=result.adopted_decisions,
+    )
+
+
+@router.put("/exams/{exam_id}/guide/clarification")
+def propose_clarification(
+    exam_id: int, data: MarkSchemeIn, db: DbSession, user: CurrentUser
+) -> ExamDetailOut:
+    """Propose a change after scans exist. It needs its own approval; grading pauses."""
+    guide_service.propose_clarification(db, user, exam_id, data)
+    db.flush()
+    return _detail_out(exam_service.get_exam(db, user, exam_id))
+
+
+@router.delete("/exams/{exam_id}/guide/clarification")
+def withdraw_clarification(exam_id: int, db: DbSession, user: CurrentUser) -> ExamDetailOut:
+    exam = guide_service.withdraw_clarification(db, user, exam_id)
+    db.flush()
+    return _detail_out(exam)
+
+
+@router.post("/scripts/{script_id}/guide/accept")
+def accept_guide_follow_up(script_id: int, db: DbSession, user: CurrentUser) -> dict[str, bool]:
+    """A teacher states that this script's confirmed marks stand under the approved guide."""
+    guide_service.accept_follow_up(db, user, script_id)
+    return {"ok": True}
 
 
 @router.delete("/exams/{exam_id}", status_code=204)

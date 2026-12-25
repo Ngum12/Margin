@@ -12,9 +12,10 @@ from app.db.models import AnswerSheet, Exam, Script, ScriptStatus, User
 from app.db.models.hardware import PenRun
 from app.errors import ConflictError
 from app.redpen.layout import Mark
-from app.redpen.plotter import Item, PenHoldError, Surface, check, score, sign
+from app.redpen.plotter import Item, PenHoldError, Surface, check, score, sign, stored
+from app.redpen.stroke_font import FONT_VERSION, drawable, lettering, text_width
 from app.schemas.review import ReviewPointOut, ReviewQuestionOut, ScriptReviewOut
-from app.services import audit, pen_position
+from app.services import audit, feedback_comments, pen_position
 from app.services.access import get_visible_script, visible_exams
 from app.services.answer_sheets import readiness
 from app.services.red_pen import script_red_pen, upright_image
@@ -137,12 +138,49 @@ def symbols(
                 else None
             )
             if cross:
-                result.append({**cross, "point": p.id, "decision": p.decision_id})
+                result.append(
+                    {
+                        **cross,
+                        "point": p.id,
+                        "decision": p.decision_id,
+                        "placement": raw.placement or "line",
+                        "criterion": p.position + 1,
+                        "sign": "cross",
+                        "reason": raw.reason or raw.placement or "line",
+                    }
+                )
             else:
                 omitted += 1
                 record(p, "cross", "not_exact" if not exact else "no_space")
     check(earned == q.final_total and earned <= q.max_marks)
     return [*result, number], omitted
+
+
+# v10: why each deduction was or was not drawn, in separate categories. A localisation error
+# needs reference coordinates, which only the external frozen scorer holds: a plan never
+# claims one.
+_NO_SAFE = {"no_space", "unsafe_detail"}
+
+
+def placement_report(pages: list[Item], suppressed: list[Item]) -> Item:
+    drawn = [
+        item
+        for page in pages
+        for item in page["items"]
+        if item.get("kind") == "cross" and item.get("point") is not None
+    ]
+    held = [h for h in suppressed if h.get("sign") == "cross"]
+    detail = sum(i.get("placement") == "detail" for i in drawn)
+    margin = sum(i.get("placement") == "margin" for i in drawn)
+    return {
+        "deductions": len(drawn) + len(held),
+        "detail": detail,
+        "margin": margin,
+        "beside_answer": len(drawn) - detail - margin,
+        "no_safe_location": sum(h["reason"] in _NO_SAFE for h in held),
+        "no_reference": sum(h["reason"] not in _NO_SAFE for h in held),
+        "localisation_error": None,
+    }
 
 
 def guard(view: ScriptReviewOut) -> None:
@@ -171,19 +209,56 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def signature(view: ScriptReviewOut) -> str:
+# v2 (v10): teacher comments are planned, the guide revision and comment mode are bound to the
+# plan. A v1 plan is never served as current.
+PLAN_SCHEMA = "margin.virtual.v2"
+COMMENT_HEIGHT = 3.2  # mm cap height of the stroke lettering
+COMMENT_LEFT = 48.0  # clear of the score column
+
+
+def signature(view: ScriptReviewOut, exam: Exam, mode: str | None = None) -> str:
+    """Binds the plan to what it was drawn from: the reviewed marks and teacher notes, the
+    approved guide revision and the comment mode it used (``mode``, default the exam's current
+    one). A changed note or guide revision makes the plan stale."""
     data = view.model_dump_json(exclude={"navigation"})
-    return hashlib.sha256(data.encode()).hexdigest()
+    used = exam.comment_mode if mode is None else mode
+    bound = f"{data}|guide:{exam.approved_guide_revision_id}|comments:{used}"
+    return hashlib.sha256(bound.encode()).hexdigest()
+
+
+def _place_comment(
+    surface: Surface, text: str, top: float, end: float
+) -> list[list[list[float]]] | None:
+    """Blank space only: the whole stroke path, with pen clearance, must miss ink, QR codes,
+    boxes and every mark already planned on the page."""
+    width = text_width(text, COMMENT_HEIGHT)
+    if not drawable(text) or COMMENT_LEFT + width > 200:
+        return None
+    y = top
+    while y + COMMENT_HEIGHT <= min(end, 276):
+        for x in (COMMENT_LEFT, COMMENT_LEFT + 20, COMMENT_LEFT + 40):
+            if x + width > 200:
+                continue
+            lines = stored(lettering(text, x, y, COMMENT_HEIGHT))
+            if surface.reserve(lines):
+                return [[[a, b] for a, b in line] for line in lines]
+        y += 1.5
+    return None
 
 
 def build(db: Session, actor: User, s: Script, root: Path) -> Item:
     view = script_review(db, actor, s.id)
     guard(view)
+    from app.services.guide import script_is_current
+
+    check(script_is_current(db, db.get_one(Exam, s.exam_id), s), "penGuide")
     check(eligible_student(db.get_one(Exam, s.exam_id), s.student), "penChanged")
     check(readiness(db, s.exam_id, s.student_id) == ([], False), "penChanged")
     pages = [p for p in view.pages if not p.is_cover]
     by_id = {p.id: p for p in s.pages}
     checksums = {}
+    # v10.1 (G-D02-5): a linked continuation face (sheet.continues) follows the issued pages.
+    continued: set[int] = set()
     for i, p in enumerate(pages, 1):
         page = by_id[p.id]
         sheet = db.get(AnswerSheet, page.answer_sheet_id) if page.answer_sheet_id else None
@@ -197,6 +272,10 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
             and sheet.student_id == s.student_id,
             "penLayout",
         )
+        if sheet and sheet.continues:
+            continued.add(p.id)
+        else:
+            check(not continued, "penLayout")  # never an issued page after a continuation
         checksums[p.id] = digest(root / page.image_path)
     ink = script_red_pen(db, s, root)
     check(pages and set(ink.pages) == {p.id for p in pages}, "penLayout")
@@ -206,16 +285,37 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
     output: list[Item] = []
     omitted = 0
     suppressed: list[Item] = []
+    surfaces: dict[int, Surface] = {}
+    bands: dict[int, tuple[int, float, float]] = {}  # question -> (page, top, end) in mm
     for index, p in enumerate(pages):
         layout = ink.pages[p.id]
         check(layout.placed, "penLayout")
-        check(not layout.unplaced_comments, "penComment")
         for mark in layout.marks:
             check(not mark.pending and 0 <= mark.x <= 1 and 0 <= mark.y <= 1)
-            check(mark.kind in ("tick", "cross", "partial", "total", "score"), "penComment")
+            check(mark.kind in ("tick", "cross", "partial", "total", "score", "comment"))
         path = root / by_id[p.id].image_path
         surface = Surface(upright_image(path, p.rotation))
         check(digest(path) == checksums[p.id], "penChanged")
+        surfaces[p.id] = surface
+        if p.id in continued:
+            # Planned for its registration identity only: no ink, never another face's marks.
+            check(not layout.marks, "penLayout")
+            sheet = db.get_one(AnswerSheet, by_id[p.id].answer_sheet_id)
+            output.append(
+                {
+                    "id": p.id,
+                    "rotation": p.rotation,
+                    "sha": checksums[p.id],
+                    "registration": {
+                        "sheet": sheet.id,
+                        "page_number": sheet.page_number,
+                        "token": hashlib.sha256(sheet.token.encode()).hexdigest()[:16],
+                    },
+                    "continuation": True,
+                    "items": [],
+                }
+            )
+            continue
         anchors = [m for m in layout.marks if m.kind == "score"]
         totals = [m for m in layout.marks if m.kind == "total"]
         check(anchors and len(totals) == int(index == 0), "penLayout")
@@ -229,6 +329,7 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
             seen.add(qid)
             count += len(q.points)
             end = anchors[j + 1].y * 297 - 6 if j + 1 < len(anchors) else 276
+            bands[qid] = (p.id, anchor.y * 297 + 6, end)
             group, skipped = symbols(surface, q, layout.marks, anchor, end, suppressed)
             items.extend(group)
             omitted += skipped
@@ -262,8 +363,34 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
         sum(m["kind"] == "tick" for page in output for m in page["items"])
         == view.totals.final_total
     )
+    exam = db.get_one(Exam, s.exam_id)
+    comments = feedback_comments.plan(
+        view.questions,
+        exam.comment_mode,
+        actor.preferred_language.value,
+        {qid: band[0] for qid, band in bands.items()},
+    )
+    by_page = {entry["id"]: entry for entry in output}
+    placed: list[Item] = []
+    for comment in comments.comments:
+        page_id, top, end = bands[comment.question_id]
+        lines = _place_comment(surfaces[page_id], comment.text, top, end)
+        if lines is None:
+            comments.slip.append(comment)  # one copy, on the feedback slip only
+            continue
+        by_page[page_id]["items"].append(
+            {
+                "kind": "comment",
+                "label": comment.label,
+                "source": comment.kind,
+                "text": comment.text,
+                "lines": lines,
+            }
+        )
+        placed.append({"question": comment.question_id, "page": page_id, "source": comment.kind})
+    order = {q.id: i for i, q in enumerate(view.questions)}
     return {
-        "schema": "margin.virtual.v1",
+        "schema": PLAN_SCHEMA,
         "positioning": pen_position.POSITION_VERSION,
         "units": "mm",
         "origin": "top-left",
@@ -273,7 +400,20 @@ def build(db: Session, actor: User, s: Script, root: Path) -> Item:
         "total": ink.total,
         "omitted": omitted,
         "suppressed": suppressed,
-        "revision": signature(view),
+        "placement": placement_report(output, suppressed),
+        "comments": {
+            "mode": comments.mode,
+            "font": FONT_VERSION,
+            "placed": placed,
+            "slip": [
+                {"question": c.question_id, "label": c.label, "source": c.kind, "text": c.text}
+                for c in sorted(comments.slip, key=lambda c: order[c.question_id])
+            ],
+            "suppressed": comments.suppressed,
+        },
+        "revision": signature(view, exam, comments.mode),
+        # v10.1: a plan made from simulated model replies says so (labelled in EN and FR).
+        "simulated": view.simulated,
     }
 
 
@@ -310,8 +450,11 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> bool:
                         PenRun.confirmed_at == Script.confirmed_at,
                         or_(
                             PenRun.reason != "",
-                            PenRun.plan["positioning"].as_integer()
-                            == pen_position.POSITION_VERSION,
+                            and_(
+                                PenRun.plan["positioning"].as_integer()
+                                == pen_position.POSITION_VERSION,
+                                PenRun.plan["schema"].as_string() == PLAN_SCHEMA,
+                            ),
                         ),
                     ),
                 )
@@ -351,12 +494,21 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> bool:
         if (
             old
             and old.confirmed_at == stamp
-            and (old.reason or old.plan.get("positioning") == pen_position.POSITION_VERSION)
+            and (
+                old.reason
+                or (
+                    old.plan.get("positioning") == pen_position.POSITION_VERSION
+                    and old.plan.get("schema") == PLAN_SCHEMA
+                )
+            )
         ):
             return False
         if plan:
             try:
-                fresh = signature(script_review(db, user, sid)) == plan["revision"]
+                fresh = (
+                    signature(script_review(db, user, sid), exam, plan["comments"]["mode"])
+                    == plan["revision"]
+                )
                 paths = {p.id: settings.data_dir / p.image_path for p in current.pages}
                 if (
                     not fresh
@@ -405,10 +557,16 @@ def read(db: Session, user: User, sid: int, root: Path) -> Item:
         run
         and not run.reason
         and run.plan.get("positioning") == pen_position.POSITION_VERSION
+        and run.plan.get("schema") == PLAN_SCHEMA
         and actor
         and s.status == ScriptStatus.CONFIRMED
         and run.confirmed_at == s.confirmed_at
-        and run.plan["revision"] == signature(script_review(db, actor, sid))
+        and run.plan["revision"]
+        == signature(
+            script_review(db, actor, sid),
+            db.get_one(Exam, s.exam_id),
+            run.plan.get("comments", {}).get("mode"),
+        )
     ):
         paths = {p.id: root / p.image_path for p in s.pages}
         try:
