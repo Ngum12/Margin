@@ -78,6 +78,11 @@ def request_print(
                 )
             )
         )
+        from app.services.guide import require_current
+
+        # No ink for a script whose marks predate the approved guide (V10-G4).
+        for script in scripts if script_ids is None else [s for s in scripts if s.id in script_ids]:
+            require_current(db, exam, script)
         if script_ids is not None:
             scripts = [s for s in scripts if s.id in script_ids]
             if len(scripts) != len(set(script_ids)):
@@ -118,6 +123,13 @@ def request_print(
                 raise ConflictError("No new copies to print", code="hardware.no_new_copies")
         if not scripts:
             raise ConflictError("No confirmed scripts to print", code="export.nothing_confirmed")
+        from app.services.provenance import simulated_scripts
+
+        # v10.1: simulated model replies never become a real return.
+        if simulated_scripts(db, [s.id for s in scripts]):
+            raise ConflictError(
+                "Simulated results are never printed as a return", code="print.simulated"
+            )
         # Stable insertion order is the initial register order; roster imports preserve it.
         from app.services.roster import exam_students
 
@@ -342,9 +354,16 @@ def feedback_pdf(db: Session, results: list[ScriptResult], title: str, language:
             )
             canvas.setFont(fonts.BOLD, 17)
             canvas.drawRightString(width - 55, height - 75, score + "     " + pct)
-            if result.test_model:
+            if result.test_model or result.simulated:
                 canvas.setFillColorRGB(0.75, 0.10, 0.10)
-                fonts.draw(canvas, 40, height - 117, "MODÈLE DE TEST / TEST MODEL", fonts.BOLD, 9)
+                fonts.draw(
+                    canvas,
+                    40,
+                    height - 117,
+                    "MODÈLE DE TEST / TEST MODEL" if result.test_model else "SIMULÉ / SIMULATED",
+                    fonts.BOLD,
+                    9,
+                )
             frame = Frame(
                 40,
                 84,
@@ -484,6 +503,16 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> None:
         )
         db.commit()
         if claimed is None:
+            return
+        from app.services.provenance import simulated_scripts
+
+        # Revalidated at output: a job can never carry simulated results to a printer.
+        if simulated_scripts(db, job.script_ids):
+            job.status, job.error_code = "failed", "print.simulated"
+            audit.record(
+                db, actor=None, entity_type="print_job", entity_id=job.id, action="print_simulated"
+            )
+            db.commit()
             return
         try:
             document = build_document(db, job, settings)

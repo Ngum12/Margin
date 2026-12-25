@@ -61,6 +61,14 @@ def require_confirmed(script: Script) -> None:
         raise ConflictError("Only confirmed scripts can be exported", code="export.not_confirmed")
 
 
+def require_current_guide(db: Session, exam: Exam, scripts: list[Script]) -> None:
+    """Marked PDFs carry ink: only scripts graded under the approved guide (V10-G4)."""
+    from app.services.guide import require_current
+
+    for script in scripts:
+        require_current(db, exam, script)
+
+
 def _slug(text: str) -> str:
     """ASCII file-name part: "Mock exam 1 (Form 5A)" -> "mock-exam-1-form-5a"."""
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
@@ -126,6 +134,7 @@ class Download:
 def exam_csv(db: Session, actor: User, exam_id: int) -> Download:
     exam = get_visible_exam(db, actor, exam_id)
     scripts = exportable_scripts(db, exam)
+    require_current_guide(db, exam, scripts)
     results = script_results(db, exam, scripts)
     content = results_csv(exam_questions(db, exam.id), results, _language(actor))
     filename = f"results-{_slug(exam.title)}.csv"
@@ -141,6 +150,7 @@ def student_pdf(db: Session, actor: User, script_id: int, settings: Settings) ->
     exam = db.get(Exam, script.exam_id)
     if exam is None:  # pragma: no cover
         raise NotFoundError("Exam")
+    require_current_guide(db, exam, [script])
     result = script_results(db, exam, [script], with_pages=True)
     _add_red_pen(db, result, settings, _language(actor))
     buffer = io.BytesIO()
@@ -160,6 +170,7 @@ def request_class_pdf(db: Session, actor: User, exam_id: int, settings: Settings
     exam = get_visible_exam(db, actor, exam_id)
     if not exportable_scripts(db, exam):
         raise ConflictError("No confirmed scripts to export", code="export.nothing_confirmed")
+    require_current_guide(db, exam, exportable_scripts(db, exam))
     export = _record(
         db, actor, ExportKind.CLASS_PDF, exam, f"{_slug(exam.title)}-marked-scripts.pdf"
     )
@@ -311,6 +322,7 @@ def build_class_pdf(db: Session, export: Export, settings: Settings) -> None:
     scripts = exportable_scripts(db, exam)
     if not scripts:
         raise ConflictError("No confirmed scripts to export", code="export.nothing_confirmed")
+    require_current_guide(db, exam, scripts)  # rechecked when the background job runs
     results = script_results(db, exam, scripts, with_pages=True)
     _add_red_pen(db, results, settings, export.language)
     path, relative = _target(export, settings)

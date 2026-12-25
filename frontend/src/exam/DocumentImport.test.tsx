@@ -39,7 +39,8 @@ it("loads a proposed scheme only after the teacher chooses it", async () => {
   expect(onLoad).not.toHaveBeenCalled();
   await userEvent.setup().click(button);
   await waitFor(() => {
-    expect(onLoad).toHaveBeenCalledWith(proposal);
+    // Loading a parsed draft only fills the editor, tagged with its route; it never approves.
+    expect(onLoad).toHaveBeenCalledWith(proposal, "upload");
   });
   expect(api.calls.filter((call) => call.method !== "GET")).toHaveLength(0);
 });

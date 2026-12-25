@@ -1,11 +1,12 @@
 """Rubric-bound inspection of issued answer regions. No whole-sheet fallback."""
 
+import contextvars
 import hashlib
 import io
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +33,7 @@ from app.ai.validation import marker_schema_for, point_key
 from app.clock import utcnow
 from app.config import Settings
 from app.db.models import AnswerSheet, ErrorCategory, Exam, PageState, PaperBox, Question, Script
-from app.services import diagram, verification
+from app.services import budget, diagram, verification, visual_features
 from app.services.box_reading import _mapping
 from app.sheets.tokens import parse_payload
 
@@ -46,6 +47,7 @@ CLOUD_VERSIONS = {
     "openai-box-v5",
     "openai-box-v6",
     "openai-box-v7",
+    "openai-box-v8",
     CLOUD_VERSION,
 }
 IMAGE_VERSIONS = {VERSION, *CLOUD_VERSIONS}
@@ -164,6 +166,13 @@ def regions(db: Session, script: Script, question: Question, settings: Settings)
         if settings.cloud_marking and zxingcpp.read_barcodes(crop):
             return []
         images.append(_jpeg(crop, settings.reader_max_image_px))
+    # v10.1 (G-D02-1): a linked continuation sheet is read with its own question only.
+    from app.services import continuation
+
+    extra = continuation.crops(db, script, question.id, settings)
+    if extra is None:
+        return []
+    images.extend(extra)
     if question.figure_path:
         figure = Path(settings.data_dir) / question.figure_path
         if not figure.is_file() or not figure.resolve().is_relative_to(settings.data_dir.resolve()):
@@ -230,6 +239,7 @@ VISUAL_CHECK = (
     "Use contradicted for visible errors or incomplete work. If two readings of an edge "
     "or label remain plausible, use "
     "ambiguous even when one reading seems more likely. Never infer hidden lines. "
+    + visual_features.COMPONENT_PROMPT
 )
 
 
@@ -293,13 +303,45 @@ def located_schema(q: QuestionSpec, *, audit: bool = False) -> dict[str, Any]:
             "maxItems": 3,
         }
         field["required"].append("target")
+        # v10.1 (G-D02-1): an explicit continuation note is evidence that more work exists.
+        field["properties"]["continues"] = {
+            "type": "string",
+            "description": "elsewhere only if the student explicitly writes that this answer "
+            "continues on another sheet or page. Never infer it from a short or missing answer.",
+            "enum": ["no", "elsewhere"],
+        }
+        field["required"].append("continues")
+        # v10.1 (G-D02-4): structured evidence. The student's words are transcribed apart
+        # from the explanation; the rules read only them.
+        field["properties"]["student_text"] = {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Verbatim transcription of only the student's own handwriting "
+            "that this criterion depends on. Never printed text, the question or the guide. "
+            "Empty if nothing is written.",
+        }
+        field["properties"]["method"] = {
+            "type": "string",
+            "description": "guide: the guide's method, a listed alternative or an equivalent "
+            "the guide permits. other: a different method the guide does not cover. none: "
+            "no method is shown.",
+            "enum": ["guide", "other", "none"],
+        }
+        field["required"].extend(["student_text", "method"])
         if audit:
             field["properties"]["relation"] = {
                 "type": "string",
                 "enum": ["supported", "contradicted", "absent", "ambiguous"],
             }
             field["properties"]["risk"] = {"type": "string", "enum": list(RISKS)}
-            field["required"].extend(["relation", "risk"])
+            # v9: independently assessable parts. A hidden part blocks only what needs it.
+            field["properties"]["components"] = {
+                "type": "array",
+                "items": visual_features.COMPONENT_ITEM,
+                "minItems": 1,
+                "maxItems": 6,
+            }
+            field["required"].extend(["relation", "risk", "components"])
     if audit:
         for p in q.points:
             if diagram.contact_rule(p.description):
@@ -365,7 +407,11 @@ class Observation(BaseModel):
     contact_path: str | None = None
     relation: str | None = None
     risk: str | None = None
+    components: object = None  # v9 parts; malformed parts are ignored, never credited
     target: object = None  # malformed coordinates never change an otherwise valid grade
+    continues: str | None = None  # v10.1: "no" or "elsewhere" (located reads only)
+    student_text: str | None = Field(default=None, max_length=300)
+    method: str | None = None
 
 
 class Reading(BaseModel):
@@ -374,8 +420,10 @@ class Reading(BaseModel):
 
 
 def guard(obs: Observation, rule: str, full: bool, patch: bool) -> str | None:
-    if obs.risk != "clear":
-        return obs.risk
+    parts = visual_features.parse_components(obs.components)
+    risk = visual_features.component_risk(str(obs.risk), parts, full)
+    if risk != "clear":
+        return risk
     if diagram.contact_rule(rule):
         if obs.contact_path == "obscured":
             return "occluded"
@@ -395,7 +443,12 @@ def guard(obs: Observation, rule: str, full: bool, patch: bool) -> str | None:
 
 
 def parse(
-    raw: str, q: QuestionSpec, *, audit: bool = False, patch: bool = False
+    raw: str,
+    q: QuestionSpec,
+    *,
+    audit: bool = False,
+    patch: bool = False,
+    located: bool = False,
 ) -> tuple[PointProposal, ...]:
     try:
         data = Reading.model_validate_json(raw)
@@ -405,6 +458,14 @@ def parse(
         for p in q.points:
             obs = data.points[point_key(p.id)]
             if obs.awarded_marks > p.marks or len(obs.evidence.strip()) < 4:
+                raise ValueError
+            # v10.1: the schema requires these; a value outside its enum is invalid. A read
+            # that omits them falls back to the v10 rules (no structured evidence).
+            if located and (
+                obs.continues not in {None, "no", "elsewhere"}
+                or obs.method not in {None, "guide", "other", "none"}
+                or (obs.method is None) != (obs.student_text is None)
+            ):
                 raise ValueError
             if audit:
                 if obs.relation not in {"supported", "contradicted", "absent", "ambiguous"}:
@@ -439,6 +500,9 @@ def parse(
                     obs.confidence,
                     ErrorCategory(obs.error_category),
                     target=valid_target(obs.target),
+                    continued=obs.continues == "elsewhere",
+                    student_text=(obs.student_text or "").strip(),
+                    method=obs.method or "",
                 )
             )
         return tuple(points)
@@ -466,6 +530,73 @@ def assess(
     )
 
 
+TARGETED_UNIT = (
+    "Targeted check. Return only the requested points {ids}. For each, write in student_text "
+    "exactly what the student wrote for that criterion. Decide the criterion again from the "
+    "answer alone. If the student's value is right but a unit or form the criterion requires "
+    "is missing or wrong, say so in the evidence with the words 'unit missing' or 'unit "
+    "wrong'. Never deduct for anything the criterion does not require. "
+)
+
+
+def _targeted_unit_check(
+    q: QuestionSpec, verified: tuple[PointProposal, ...], read: Any
+) -> tuple[PointProposal, ...]:
+    """v10.1 (G-D02-4): a deduction whose explanation does not state its reason (the student's
+    value is the guide's own) gets one targeted, budgeted read of those points only. The
+    deduction stands only when that read independently gives the same outcome and names the
+    missing unit; otherwise it is held for the teacher, as before. Never an award."""
+    from app.services import evidence_rules
+
+    specs = {point.id: point for point in q.points}
+    flagged = {
+        p.point_id
+        for p in verified
+        if p.verification is not None
+        and p.awarded_marks < specs[p.point_id].marks
+        and p.error_category != ErrorCategory.OMITTED
+        and evidence_rules.deduction_issue(
+            p.verification,
+            p.evidence,
+            p.error_category.value,
+            specs[p.point_id].description,
+            list(specs[p.point_id].alternatives),
+        )
+        == "unit"
+        and evidence_rules.requires_unit(specs[p.point_id].description)
+    }
+    if not flagged:
+        return verified
+    ids = ", ".join(point_key(i) for i in sorted(flagged))
+    scoped = replace(q, points=tuple(point for point in q.points if point.id in flagged))
+    try:
+        follow = read(TARGETED_UNIT.format(ids=ids), purpose="targeted_unit", scope=scoped)
+    except ModelOutputInvalidError:
+        return verified  # the hold stands
+    by_id = {f.point_id: f for f in follow}
+    out = []
+    for p in verified:
+        f = by_id.get(p.point_id)
+        if f is None or p.verification is None:
+            out.append(p)
+            continue
+        trace = dict(p.verification)
+        rule = specs[p.point_id].description
+        confirmed = (
+            (f.awarded_marks, f.error_category) == (p.awarded_marks, p.error_category)
+            and evidence_rules.names_unit(f.evidence)
+            and evidence_rules.same_value(f.student_text, rule)
+        )
+        trace["targeted"] = {"reason": "unit", "confirmed": confirmed}
+        if f.student_text:
+            trace["student_text"] = [*trace.get("student_text", []), f.student_text]
+        evidence = p.evidence
+        if confirmed:
+            evidence = f"{p.evidence} | targeted check: {f.evidence}"[:600]
+        out.append(replace(p, evidence=evidence, verification=trace))
+    return tuple(out)
+
+
 def assess_regions(
     settings: Settings,
     spec: ExamSpec,
@@ -477,6 +608,7 @@ def assess_regions(
     drawing: bool = False,
     paired: bool = False,
     peer: OpenAIClient | None = None,
+    continued: int = 0,
 ) -> MarkingProposal:
     """Network phase. Receives no ORM instances, database handles, names or full pages.
 
@@ -499,6 +631,13 @@ def assess_regions(
         "question language. If unclear use transcription_uncertain and low confidence. "
         "Use correct only for a fully earned point. "
         + ("The LAST image is a printed reference, never the answer. " if figure else "")
+        + (
+            f"The {continued} image(s) after the answer box are the student's continuation "
+            "sheet for this answer. Credit only work there that is explicitly labelled for this "
+            "question; ignore any other question's work. "
+            if continued
+            else ""
+        )
         + json.dumps(
             {
                 "subject": spec.subject.names.en,
@@ -527,6 +666,7 @@ def assess_regions(
 
     visual = drawing or figure
     audit_notes: dict[int, tuple[str | None, str, str | None]] = {}
+    audit_parts: dict[int, list[dict[str, Any]]] = {}
 
     third: dict[int, PointProposal] = {}
     dense = bool(
@@ -552,6 +692,7 @@ def assess_regions(
     def read(
         instruction: str,
         *,
+        purpose: str = "first_read",
         audit: bool = False,
         peer: OpenAIClient | None = None,
         scope: QuestionSpec = q,
@@ -573,10 +714,13 @@ def assess_regions(
         def call() -> tuple[PointProposal, ...]:
             transport = peer or cloud
             if transport:
-                raw = transport.inspect(
-                    instruction + description + prompt, located_schema(scope, audit=audit), views
-                )
-                result = parse(raw, scope, audit=audit, patch=dense)
+                with budget.call(purpose=purpose):
+                    raw = transport.inspect(
+                        instruction + description + prompt,
+                        located_schema(scope, audit=audit),
+                        views,
+                    )
+                result = parse(raw, scope, audit=audit, patch=dense, located=True)
                 if audit:
                     obs = Reading.model_validate_json(raw).points
                     for point, rule in zip(result, scope.points, strict=True):
@@ -589,6 +733,15 @@ def assess_regions(
                             note += " [Observed sides in rule order: " + item.observed_sides + "]"
                         if risk == "occluded" and item.risk == "clear":
                             note += " [Dense ink may conceal the missing detail.]"
+                        parts = visual_features.parse_components(item.components)
+                        if parts is not None:
+                            audit_parts[point.point_id] = [asdict(f) for f in parts]
+                            spare = [
+                                f.name for f in parts if not f.needed and f.visibility == "hidden"
+                            ]
+                            if risk == "clear" and item.risk == "occluded" and spare:
+                                note += " [Hidden part not needed by this criterion: "
+                                note += ", ".join(spare) + ". Not credited.]"
                         audit_notes[point.point_id] = (item.relation, note, risk)
                 for point, rule in zip(result, scope.points, strict=True):
                     if point.error_category == ErrorCategory.TRANSCRIPTION_UNCERTAIN:
@@ -600,12 +753,11 @@ def assess_regions(
                 return result
             if client is None:
                 raise ModelOutputInvalidError("missing_client")
-            return parse(
-                client.chat_json(
+            with budget.call(purpose=purpose):
+                raw_local = client.chat_json(
                     model.name, instruction + prompt, marker_schema_for(q), images=images
-                ),
-                q,
-            )
+                )
+            return parse(raw_local, q)
 
         return call_with_retries(call, settings.model_output_retries, "Visual marker")
 
@@ -620,7 +772,13 @@ def assess_regions(
         # The worker allocates an unused slot before admitting an extra reader.
         second_reader = peer or OpenAIClient(settings)
         with ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(read, verify_prompt, peer=second_reader)
+            future = pool.submit(
+                contextvars.copy_context().run,
+                read,
+                verify_prompt,
+                purpose="second_read",
+                peer=second_reader,
+            )
             first = read("Inspect each region. ")
             second = future.result()
         if second_reader.model.version != cloud.model.version:
@@ -640,7 +798,7 @@ def assess_regions(
                 hint = min(weak, key=lambda p: p.confidence).target
                 if hint:
                     zoom = focus_view(images[0], hint)
-        second = read(verify_prompt, zoom=zoom)
+        second = read(verify_prompt, purpose="second_read", zoom=zoom)
     if cloud:
         if zoom is None and drawing and len(images) == 1 and not figure:
             for a, b in zip(first, second, strict=True):
@@ -655,7 +813,9 @@ def assess_regions(
                     break
 
         def extra_read(instruction: str, *, audit: bool = False) -> tuple[PointProposal, ...]:
-            group = read(instruction, audit=audit, zoom=zoom if audit else None)
+            group = read(
+                instruction, purpose="third_read", audit=audit, zoom=zoom if audit else None
+            )
             third.update({p.point_id: p for p in group})
             return group
 
@@ -677,6 +837,8 @@ def assess_regions(
             trace = p.verification
             if trace is not None:
                 trace["located"] = cloud.model.version
+                if continued:
+                    trace["continuation_images"] = continued
                 trace["extra_view"] = zoom is not None
                 trace["visual_audit"] = visual and len(trace["checks"]) == 3
                 if p.point_id in audit_notes:
@@ -687,6 +849,8 @@ def assess_regions(
                         trace["status"] = "ambiguous"
                         trace["relation"] = "ambiguous"
                         trace.pop("anchor", None)
+                if p.point_id in audit_parts:
+                    trace["components"] = audit_parts[p.point_id]
             if trace is not None and visual and len(images) == 1 and p.point_id in third:
                 verification.diagram_anchor(
                     trace, [first[i].target, second[i].target, third[p.point_id].target]
@@ -698,15 +862,26 @@ def assess_regions(
                     group.append(third[p.point_id])
                 verification.compact_error(trace, [a.target for a in group])
             if trace is not None and len(images) == 1 and not figure:
+                readers = [first[i], second[i]] + (
+                    [third[p.point_id]] if p.point_id in third else []
+                )
                 verification.refine_error(
                     trace,
-                    [first[i].target, second[i].target]
-                    + ([third[p.point_id].target] if p.point_id in third else []),
+                    [r.target for r in readers],
                     p.evidence,
+                    [r.evidence for r in readers],
                 )
+                if drawing and p.point_id in third:
+                    # v9: a drawn error located by ink connectivity, not by permille spread.
+                    verification.feature_candidate(
+                        trace,
+                        [r.target for r in readers],
+                        relation=diagram.pair(q.points[i].description) is not None,
+                    )
             if trace is not None and (anchor := trace.get("anchor")):
                 index = anchor["region"] - 1
-                if index < len(images) - int(figure):
+                # v10.1: a continuation face is never located from a box crop's anchor.
+                if index < len(images) - int(figure) - continued:
                     anchor["crop"] = hashlib.sha256(images[index]).hexdigest()
                     anchor["limit"] = settings.reader_max_image_px
                 else:
@@ -721,7 +896,8 @@ def assess_regions(
             scoped = replace(q, points=tuple(point for point in q.points if point.id in flagged))
             try:
                 follow = read(
-                    (
+                    purpose="recheck",
+                    instruction=(
                         "Independently trace from the opposite endpoint. Check scale, "
                         "orientation and all required parts. "
                         if attempt
@@ -745,6 +921,7 @@ def assess_regions(
                 else p
                 for p in verified
             )
+        verified = _targeted_unit_check(q, verified, read)
         return MarkingProposal(
             (QuestionProposal(q.id, verified),), cloud.model, CLOUD_VERSION, utcnow()
         )

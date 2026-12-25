@@ -93,8 +93,16 @@ def test_issued_duplex_holds_zero_but_next_student_prints(
 
     with FakeOllama() as fake:
         fake.default_reply = reply
+        # v10.1: this test follows the live return path (school model server, printer), so
+        # it runs without the suite's simulation label. Simulated results are never returned:
+        # see tests/test_v101_provenance.py.
         local = settings.model_copy(
-            update={"ai_backend": "ollama", "model_base_url": fake.url, "marker_evidence": "lines"}
+            update={
+                "ai_backend": "ollama",
+                "model_base_url": fake.url,
+                "marker_evidence": "lines",
+                "provider_simulation": "",
+            }
         )
         app.state.settings = local
         assert alice.put(base + "/stack", json={"mode": mode}).status_code == 200
@@ -121,6 +129,20 @@ def test_issued_duplex_holds_zero_but_next_student_prints(
                 assert not db.scalar(select(PrintJob))
                 queue = alice.get("/api/station").json()["queues"][0]
                 assert (queue["queued"], queue["done"], queue["held"]) == (1, 0, 0)
+                # v10: a teacher's note on a confirmed script used to hold the virtual pen
+                # (penComment). It is now planned in blank space or once on the slip.
+                from app.db.models import QuestionComment
+
+                first_question = db.get_one(Exam, exam_id).questions[0]
+                db.add(
+                    QuestionComment(
+                        script_id=second.id,
+                        question_id=first_question.id,
+                        text="Well done, clear method",
+                        updated_by_id=world.teacher_a.id,
+                    )
+                )
+                db.commit()
                 assert f100c1.tick(app.state.sessionmaker, local)
                 queue = alice.get("/api/station").json()["queues"][0]
                 assert (queue["queued"], queue["done"], queue["held"]) == (0, 1, 0)
@@ -133,13 +155,42 @@ def test_issued_duplex_holds_zero_but_next_student_prints(
                     PenRun, second.id
                 ).reason
                 plan = alice.get(path).json()
-                assert plan["schema"] == "margin.virtual.v1"
+                assert plan["schema"] == "margin.virtual.v2"
+                # v10: comments are planned (blank space or one slip copy), never refused.
+                notes = plan["comments"]
+                assert notes["mode"] == "selective"
+                drawn = [m for p in plan["pages"] for m in p["items"] if m["kind"] == "comment"]
+                assert len(drawn) == len(notes["placed"])
+                manual = [c for c in notes["placed"] + notes["slip"] if c["source"] == "manual"]
+                assert [c["question"] for c in manual] == [first_question.id]
+                assert sum(c["source"] != "manual" for c in notes["placed"] + notes["slip"]) <= 2
+                assert {c["question"] for c in notes["slip"]}.isdisjoint(
+                    {c["question"] for c in notes["placed"]}
+                )
                 assert plan["units"] == "mm"
                 assert plan["origin"] == "top-left"
                 assert plan["paper"] == [210, 297]
                 assert plan["total"] == "6/6"
                 assert sum(m["kind"] == "tick" for p in plan["pages"] for m in p["items"]) == 6
                 assert len(plan["pages"]) == pages
+                # v10 lifecycle: a teacher edit makes the drawn plan stale. After the new
+                # confirmation a fresh plan carries the edit; the old one is never served.
+                old_revision = plan["revision"]
+                assert alice.post(f"/api/scripts/{second.id}/reopen").status_code == 200
+                assert alice.get(path).status_code == 409
+                note = f"/api/scripts/{second.id}/questions/{first_question.id}/comment"
+                assert alice.put(note, json={"text": "Check the final line"}).status_code == 200
+                assert alice.post(f"/api/scripts/{second.id}/confirm").status_code == 200
+                assert alice.get(path).status_code == 409  # not drawn for this confirmation yet
+                assert f100c1.tick(app.state.sessionmaker, local)
+                fresh = alice.get(path).json()
+                assert fresh["revision"] != old_revision
+                written = [m["text"] for p in fresh["pages"] for m in p["items"]]
+                written += [c["text"] for c in fresh["comments"]["slip"]]
+                assert "Check the final line" in written
+                assert "Well done, clear method" not in written
+                assert fresh["placement"]["deductions"] == 0
+                db.expire_all()
                 scan = local.data_dir / second.pages[0].image_path
                 scan.write_bytes(b"replaced")
                 assert alice.get(path).status_code == 409

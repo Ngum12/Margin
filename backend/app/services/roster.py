@@ -19,7 +19,7 @@ from app.db.models import Exam, JobType, RosterImport, Script, Student, User
 from app.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.pdf.runner import render_pdf
 from app.schemas.roster import RosterRow, RosterRows
-from app.services import audit, jobs, students
+from app.services import audit, budget, jobs, students
 from app.services.access import get_visible_class, get_visible_student
 
 MAX_BYTES = 20 * 1024 * 1024
@@ -177,12 +177,13 @@ def extract(factory: sessionmaker[Session], settings: Settings, payload: dict[st
                             )
                             buffer = io.BytesIO()
                             image.convert("RGB").save(buffer, "PNG")
-                        raw = client.chat_json(
-                            model.name,
-                            prompt.render(),
-                            RosterRows.model_json_schema(),
-                            images=[buffer.getvalue()],
-                        )
+                        with budget.call(purpose="roster_read"):
+                            raw = client.chat_json(
+                                model.name,
+                                prompt.render(),
+                                RosterRows.model_json_schema(),
+                                images=[buffer.getvalue()],
+                            )
                         proposal = RosterRows.model_validate_json(raw)
                         cache.write_text(proposal.model_dump_json(), encoding="utf-8")
                     all_rows.extend(proposal.rows)

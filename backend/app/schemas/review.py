@@ -69,6 +69,7 @@ class QueueItemOut(ApiModel):
     review_seconds: float | None
     active_seconds: float | None
     test_model: bool
+    simulated: bool = False
 
 
 class QueueOut(ApiModel):
@@ -83,6 +84,7 @@ class QueueOut(ApiModel):
     average_review_seconds: float | None
     average_active_seconds: float | None
     test_model_count: int
+    simulated_count: int = 0
 
 
 class RerunOut(ApiModel):
@@ -130,12 +132,26 @@ class VerificationCheck(ApiModel):
     confidence: float
 
 
+class ComponentOut(ApiModel):
+    """v9: one independently assessable drawn part, as the audit reading observed it."""
+
+    name: str
+    needed: bool
+    visibility: str
+    meets: str
+    connectivity: str
+    confidence: float
+
+
 class VerificationOut(ApiModel):
     risk: str | None = None
     extra_view: bool = False
     spatial_evidence: str | None = None
     status: str
     checks: list[VerificationCheck]
+    # v9: why the point is held, in the teacher's terms; None when verified.
+    hold_reason: str | None = None
+    components: list[ComponentOut] = Field(default_factory=list)
 
 
 class ReviewPointOut(ApiModel):
@@ -226,6 +242,8 @@ class ScriptReviewOut(ApiModel):
     marked_on_earlier_text: bool
     # Output from a test model (Mock): never real AI marking (owner, 2026-10-15).
     test_model: bool
+    # v10.1: simulated model replies (PROVIDER_SIMULATION), never a live AI reading.
+    simulated: bool = False
     ai_run: int
 
 

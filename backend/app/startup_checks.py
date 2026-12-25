@@ -62,6 +62,11 @@ def check_startup_safety(settings: Settings) -> None:
         raise UnsafeConfigurationError(
             "Set MARGIN_OPENAI_API_KEY on the server or select MARGIN_MARKING_PROVIDER=ollama."
         )
+    if settings.env == "production" and settings.provider_simulation:
+        # v10.1: a simulated transport label can never run a school's live service.
+        raise UnsafeConfigurationError(
+            "MARGIN_PROVIDER_SIMULATION is for tests and evaluations only. Remove it."
+        )
     _check_cookies(settings)
 
 

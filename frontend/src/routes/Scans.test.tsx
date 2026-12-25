@@ -503,3 +503,168 @@ it("links a cloud verification hold directly to the disputed point", async () =>
     "/exams/7/review/41?question=14&point=62",
   );
 });
+
+it("separates script counts from marking points and explains each hold (v9)", async () => {
+  const api = setup();
+  api.on("GET /api/exams/7/stack", [
+    200,
+    {
+      mode: "pdf",
+      cloud_model: "gpt-6-luna",
+      parallel_questions: 6,
+      verification: { verified: 40, rechecked: 6, pending: 2 },
+      attention: [
+        {
+          id: 41,
+          code: "EDGE01",
+          question: 14,
+          label: "1(a)",
+          position: 0,
+          point: 60,
+          reason: "ambiguous",
+          cause: "obscured_evidence",
+        },
+        {
+          id: 42,
+          code: "EDGE02",
+          question: 15,
+          label: "2(b)",
+          position: 1,
+          point: 64,
+          reason: "split",
+          cause: null,
+        },
+      ],
+      flags: [],
+      counts: {
+        received: 9,
+        processing: 2,
+        review: 2,
+        ready: 5,
+        automatic: 4,
+        printed: 3,
+        printing: 1,
+        failed: 1,
+        returned: 3,
+        ready_to_return: 1,
+        points_pending: 2,
+      },
+      local: true,
+      watching: false,
+      printer: true,
+      unplaced: 0,
+      inbox: 0,
+      threshold: 0.95,
+    },
+  ]);
+  renderApp("/exams/7/scans");
+  const panel = within(await screen.findByRole("region", { name: en.stack.title }));
+  const scripts = within(panel.getByLabelText(en.stack.scripts));
+  const expected: [string, string][] = [
+    [en.stack.received, "9"],
+    [en.stack.processing, "2"],
+    [en.stack.review, "2"],
+    [en.stack.readyToReturn, "1"],
+    [en.stack.returned, "3"],
+    [en.stack.recoverable, "1"],
+  ];
+  for (const [label, value] of expected) {
+    expect(scripts.getByText(label).previousSibling?.textContent).toBe(value);
+  }
+  expect(panel.getByText(en.stack.points)).toBeVisible();
+  expect(panel.getByText("40 verified · 2 waiting for a teacher")).toBeVisible();
+  expect(
+    panel.getByRole("link", { name: new RegExp("EDGE01.*" + en.holdCause.obscured_evidence) }),
+  ).toBeVisible();
+  // An older trace without a cause keeps its status label.
+  expect(panel.getByRole("link", { name: /EDGE02.*Scores disagree/ })).toBeVisible();
+});
+
+describe("stack headline state in English and French (v10.2)", () => {
+  const base = {
+    mode: "f100c1",
+    counts: {
+      received: 2,
+      processing: 0,
+      review: 0,
+      ready: 2,
+      automatic: 2,
+      printed: 0,
+      printing: 0,
+      failed: 0,
+    },
+    local: true,
+    watching: false,
+    printer: false,
+    unplaced: 0,
+    inbox: 0,
+    threshold: 0.95,
+  };
+  const cases: [string, object, keyof typeof en.stack.state][] = [
+    [
+      "processing",
+      { counts: { ...base.counts, processing: 1, ready: 1 }, flags: [] },
+      "processing",
+    ],
+    [
+      "evidence",
+      {
+        counts: { ...base.counts, ready: 1, review: 1 },
+        flags: [{ id: 5, code: "C03", reason: "continuation", label: "3" }],
+      },
+      "evidence",
+    ],
+    [
+      "action",
+      {
+        counts: { ...base.counts, ready: 1, review: 1 },
+        flags: [{ id: 5, code: "C04", reason: "uncertain", label: "1(c)" }],
+      },
+      "action",
+    ],
+    ["complete", { mode: "review", flags: [] }, "complete"],
+    [
+      "pen blocked",
+      {
+        flags: [{ id: 6, code: "C05", reason: "penSpace", label: "" }],
+        pen: [
+          { id: 6, code: "C05", state: "penSpace", revision: "r" },
+          { id: 7, code: "C06", state: "done", revision: "r" },
+        ],
+      },
+      "penBlocked",
+    ],
+    [
+      "virtual return",
+      {
+        flags: [],
+        pen: [
+          { id: 6, code: "C05", state: "done", revision: "r" },
+          { id: 7, code: "C06", state: "done", revision: "r" },
+        ],
+      },
+      "virtualReturned",
+    ],
+    [
+      "failure",
+      {
+        counts: { ...base.counts, ready: 1, review: 1, failed: 1 },
+        flags: [{ id: 8, code: "C07", reason: "failed", label: "" }],
+      },
+      "failure",
+    ],
+  ];
+  for (const language of ["en", "fr"] as const) {
+    const strings = language === "en" ? en : fr;
+    for (const [name, over, key] of cases) {
+      it(`${language}: ${name}`, async () => {
+        const api = setup(language);
+        api.on("GET /api/exams/7/stack", [200, { ...base, ...over }]);
+        renderApp("/exams/7/scans");
+        const panel = within(await screen.findByRole("region", { name: strings.stack.title }));
+        const status = panel.getByRole("status", { name: strings.stack.stateLabel });
+        expect(status).toHaveTextContent(strings.stack.state[key]);
+      });
+    }
+  }
+});

@@ -5,12 +5,13 @@ import { useNavigate, useParams } from "react-router";
 
 import { request } from "../api/client";
 import { api } from "../api/endpoints";
-import type { ExamDetail } from "../api/types";
+import type { CommentMode, ExamDetail, GuideSource } from "../api/types";
 import { ErrorMessage, Field, IssueList, Loading } from "../components/ui";
 import { useLoad } from "../components/useLoad";
 import { DocumentImport } from "../exam/DocumentImport";
 import { CsvImport } from "../exam/CsvImport";
 import { ExamHeader } from "../exam/ExamHeader";
+import { GuideApproval } from "../exam/GuideApproval";
 import { MarkSchemeEditor } from "../exam/MarkSchemeEditor";
 import { fromExam, fromScheme, toScheme, totalMarks, validateDraft } from "../exam/markScheme";
 import type { DraftQuestion } from "../exam/markScheme";
@@ -40,6 +41,8 @@ function ExamSetupLoaded({
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // Where the editor content came from, recorded with the saved revision. Never an approval.
+  const [source, setSource] = useState<GuideSource>("editor");
 
   const editable = exam.status === "draft";
   const report = useMemo(() => validateDraft(questions), [questions]);
@@ -85,8 +88,9 @@ function ExamSetupLoaded({
         <DocumentImport
           examId={exam.id}
           editable={editable}
-          onLoad={(scheme) => {
+          onLoad={(scheme, from) => {
             edit(fromScheme(scheme));
+            setSource(from);
           }}
         />
         <div>
@@ -95,6 +99,7 @@ function ExamSetupLoaded({
               <CsvImport
                 onLoad={(scheme) => {
                   edit(fromScheme(scheme));
+                  setSource("upload");
                 }}
               />
               <MarkSchemeEditor
@@ -129,25 +134,12 @@ function ExamSetupLoaded({
                 disabled={busy || !dirty || report.blocking.length > 0}
                 onClick={() =>
                   void run(
-                    () => api.saveMarkScheme(exam.id, toScheme(questions)),
+                    () => api.saveMarkScheme(exam.id, toScheme(questions), source),
                     t("editor.saved"),
                   )
                 }
               >
                 {t("editor.save")}
-              </button>
-            )}
-            {editable && (
-              <button
-                type="button"
-                className="button-secondary"
-                disabled={busy || dirty || report.blocking.length + report.readiness.length > 0}
-                title={dirty ? t("editor.saveFirst") : undefined}
-                onClick={() =>
-                  void run(() => api.setExamStatus(exam.id, "ready"), t("editor.nowReady"))
-                }
-              >
-                {t("editor.markReady")}
               </button>
             )}
             {exam.status === "ready" && (
@@ -181,6 +173,16 @@ function ExamSetupLoaded({
           {dirty && <p className="muted">{t("editor.unsaved")}</p>}
         </div>
       )}
+      <GuideApproval
+        exam={exam}
+        dirty={dirty}
+        ready={report.blocking.length + report.readiness.length === 0}
+        onChanged={(updated) => {
+          onSaved(updated);
+          setQuestions(fromExam(updated));
+          setDirty(false);
+        }}
+      />
     </section>
   );
 }
@@ -348,6 +350,31 @@ function ExamSettingsCard({
         {t("exam.showScheme")}
       </label>
       <p className="field-hint">{t("exam.showSchemeHelp")}</p>
+      <Field label={t("comments.mode")}>
+        <select
+          value={exam.comment_mode ?? "selective"}
+          disabled={busy}
+          onChange={(e) => {
+            const mode = e.target.value as CommentMode;
+            setBusy(true);
+            setError(null);
+            void api
+              .setCommentMode(exam.id, mode)
+              .then(onSaved)
+              .catch((err: unknown) => {
+                setError(err);
+              })
+              .finally(() => {
+                setBusy(false);
+              });
+          }}
+        >
+          <option value="off">{t("comments.off")}</option>
+          <option value="selective">{t("comments.selective")}</option>
+          <option value="teacher_only">{t("comments.teacher_only")}</option>
+        </select>
+      </Field>
+      <p className="field-hint">{t("comments.help")}</p>
       <ErrorMessage error={error} />
     </div>
   );

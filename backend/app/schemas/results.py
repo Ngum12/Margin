@@ -29,6 +29,7 @@ class ResultRowOut(ApiModel):
     total: Marks | None
     percentage: float | None
     test_model: bool
+    simulated: bool = False
 
 
 class ExportOut(ApiModel):
@@ -58,6 +59,7 @@ class ResultsOut(ApiModel):
     average_active_seconds: float | None
     class_pdfs: list[ExportOut]
     test_model_count: int
+    simulated_count: int = 0
 
 
 class TrainingExamOut(ApiModel):

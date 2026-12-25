@@ -107,3 +107,48 @@ def test_shifted_labels_require_full_ordered_recovery() -> None:
     assert [b[1] for b in boxes] == [206, 712, 893]
     ImageDraw.Draw(contrast).rectangle((95, 705, 160, 750), fill=0)
     assert not register(contrast, items)[0]
+
+
+def test_withheld_signs_are_recorded_with_a_reason() -> None:
+    """v9: pen up on an unsafe cross, and the plan says which criterion and why."""
+    paper = Image.new("RGB", (1260, 1782), "white")
+    point = ReviewPointOut(
+        id=4,
+        position=0,
+        description="A criterion",
+        alternatives=[],
+        max_marks=1,
+        decision_id=40,
+        proposed_marks=0,
+        evidence="A line",
+        confidence=0.99,
+        error_category=ErrorCategory.CONCEPTUAL_ERROR,
+        deducted=1,
+        final_marks=0,
+        final_category=ErrorCategory.CONCEPTUAL_ERROR,
+        decided_at=None,
+        model_name="local",
+        model_version="1",
+        prompt_version="1",
+    )
+    q = ReviewQuestionOut(
+        id=1,
+        label="1(a)",
+        prompt_text="Explain",
+        max_marks=1,
+        points=[point],
+        comment="",
+        proposed_total=0,
+        final_total=0,
+        deductions=1,
+        marks_deducted=1,
+    )
+    mark = Mark("cross", 0.6, 0.3, 0.01, question_id=1, point_id=4, evidence_aligned=False)
+    anchor = Mark("score", 0.12, 0.28, 0.01, "0/1", question_id=1)
+    held: list[dict[str, object]] = []
+    draws, skipped = symbols(Surface(paper), q, [mark], anchor, 135, held)
+    assert skipped == 1
+    assert [m["kind"] for m in draws] == ["score"]
+    assert held == [
+        {"point": 4, "decision": 40, "criterion": 1, "sign": "cross", "reason": "not_exact"}
+    ]

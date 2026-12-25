@@ -22,7 +22,15 @@ from app.db.models import (
     Transcription,
 )
 from tests.conftest import World
-from tests.factories import ApiUser, Factory, make_ready_exam, run_jobs, start_ai, upload_pdf
+from tests.factories import (
+    ApiUser,
+    Factory,
+    approve_guide,
+    make_ready_exam,
+    run_jobs,
+    start_ai,
+    upload_pdf,
+)
 from tests.scan_builder import ScanBuilder, answer_page, render_pdf_pages
 
 
@@ -342,6 +350,8 @@ def test_teacher_only_points_require_a_manual_mark(
     point.rules = {"teacher_only": True}
     point_id = point.id
     db.commit()
+    # The stored guide changed after approval: the teacher approves the changed guide (v10).
+    approve_guide(alice, scanned["id"])
     start_ai(alice, scanned["id"])
     run_jobs(app)
     script = db.scalars(select(Script).order_by(Script.id)).first()

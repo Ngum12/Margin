@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from app.clock import utcnow
 from app.config import Settings
 from app.db.models import (
+    Exam,
     IntakePage,
     MarkDecision,
     Page,
@@ -267,6 +268,7 @@ def test_feedback_and_print_version_guards(
         db.add(script)
         db.flush()
         script_id = script.id
+        revision_id = db.get_one(Exam, exam["id"]).approved_guide_revision_id
         for question in db.scalars(select(Question).where(Question.exam_id == exam["id"])):
             for point in question.points:
                 db.add(
@@ -274,6 +276,7 @@ def test_feedback_and_print_version_guards(
                         script_id=script.id,
                         mark_scheme_point_id=point.id,
                         final_half_marks=point.half_marks,
+                        guide_revision_id=revision_id,  # decided under the approved guide
                     )
                 )
         db.commit()

@@ -231,6 +231,8 @@ def process(factory: sessionmaker[Session], settings: Settings, batch_id: int) -
         }
         current: CoverSheet | None = None
         rotation = 0
+        # v10.1 (G-D02-2): the decoded issued face just before, whose back may follow.
+        front: tuple[IntakePage, AnswerSheet] | None = None
         for image in rendered.pages:
             token = parse_payload(image.qr_texts[0]).token if len(image.qr_texts) == 1 else None
             sheet = page_owners.get(token or "")
@@ -257,6 +259,7 @@ def process(factory: sessionmaker[Session], settings: Settings, batch_id: int) -
                 )
                 db.add(item)
                 db.flush()
+                front = item, sheet
                 exam = db.get(Exam, sheet.exam_id)
                 student = db.get(Student, sheet.student_id) if sheet.student_id else None
                 if sheet.layout == "master":
@@ -289,6 +292,8 @@ def process(factory: sessionmaker[Session], settings: Settings, batch_id: int) -
             owner = owners.get(token or "")
             is_cover = owner is not None
             reason: str | None = None
+            previous, front = front, None
+            uncoded = not (image.qr_texts or image.cover_frame or image.qr_damaged)
             if image.qr_texts or image.cover_frame or image.qr_damaged:
                 current = owner
                 rotation = image.qr_rotation
@@ -317,6 +322,16 @@ def process(factory: sessionmaker[Session], settings: Settings, batch_id: int) -
             )
             db.add(item)
             db.flush()
+            if (
+                uncoded
+                and current is None
+                and previous is not None
+                and image.index == previous[0].source_index + 1
+            ):
+                from app.services import reverses
+
+                reverses.classify(db, item, previous[0], previous[1], settings.data_dir)
+                continue
             if current:
                 exam, student = db.get(Exam, current.exam_id), db.get(Student, current.student_id)
                 if exam and student and exam.status != ExamStatus.DRAFT:
@@ -371,6 +386,20 @@ def assign(
     if item.page_id or item.discarded or exam.status == ExamStatus.DRAFT:
         raise ConflictError("Page cannot be assigned", code="page.already_assigned")
     sheet = db.get(AnswerSheet, item.answer_sheet_id) if item.answer_sheet_id else None
+    from app.services import continuation
+
+    continues = sheet is not None and continuation.is_continuation_sheet(sheet)
+    # v10.2 (D02 R3): the teacher names whose extra sheet this is. When that student's answer
+    # says it continues, link it as the automatic path does: re-read only the continued
+    # questions and carry the others. The teacher decided an identity, not a mark.
+    if (
+        continues
+        and sheet is not None
+        and sheet.exam_id == exam.id
+        and settings is not None
+        and continuation.link_by_teacher(db, item, exam, student, settings, actor)
+    ):
+        return
     if sheet is not None and sheet.layout == "master":
         if sheet.exam_id != exam.id:
             raise ConflictError(
@@ -399,9 +428,19 @@ def assign(
             )
         if sheet.spare:
             sheet.student_id = student.id
-            sheet.page_number = page_number or 1
+            # v10.1: a spare is the student's next page, never a duplicate of page 1.
+            sheet.page_number = page_number or continuation._next_page_number(
+                db, exam.id, student.id
+            )
             sheet.active = True
     script = uploads._script_for(db, exam.id, student.id)
+    if continues and sheet is not None:
+        # v10.1 (G-D02-1): the teacher's placement links the questions whose answers said
+        # they continue; with no such note the content stays with the teacher (unlinked).
+        from app.services.decisions import current_decisions
+
+        wanted = continuation.open_links(db, exam, script, current_decisions(db, [script.id]))
+        sheet.continues = sorted(wanted) or None
     restarting = re_mark and script.status != ScriptStatus.WAITING
     if restarting:
         active = db.scalar(
@@ -459,14 +498,16 @@ def place_master(db: Session, item: IntakePage, exam: Exam, student: Student) ->
     master = db.get_one(AnswerSheet, item.answer_sheet_id)
     if not eligible_student(exam, student):
         raise ConflictError("Not on this register", code="sheets.wrong_student")
-    copy = papers.student_sheet(db, master, student)
-    item.answer_sheet_id = copy.id
+    # v10.2: one savepoint. A refused placement (e.g. the script is being marked) leaves no
+    # copy sheet behind: an orphan copy would shift the page number of the next attempt, and
+    # the pen refuses a page out of order (penLayout).
     try:
-        page = attach(db, batch, item, exam, student)
+        with db.begin_nested():
+            copy = papers.student_sheet(db, master, student)
+            item.answer_sheet_id = copy.id
+            page = attach(db, batch, item, exam, student)
     except ConflictError:
         item.answer_sheet_id = master.id
-        if master.spare:
-            copy.active = False  # a continuation page that was not placed expects nothing
         raise
     item.reason = None
     return page

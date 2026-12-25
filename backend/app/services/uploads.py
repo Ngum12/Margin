@@ -36,7 +36,7 @@ from app.db.models import (
 )
 from app.errors import ConflictError, NotFoundError
 from app.pdf.runner import RenderError, render_pdf
-from app.services import audit, jobs, page_check
+from app.services import audit, jobs, page_check, paid_replies
 from app.services.access import get_visible_exam, visible_exams
 from app.services.ai_marking import mark_key, transcribe_key
 from app.services.roster import class_students, eligible_student, exam_students
@@ -169,6 +169,7 @@ def _clear_previous_attempt(db: Session, upload: Upload) -> None:
 
 def _delete_script(db: Session, script: Script) -> None:
     jobs.retire_keys(db, [transcribe_key(script.id), mark_key(script.id)])
+    paid_replies.forget(db, script.id)
     db.delete(script)
 
 

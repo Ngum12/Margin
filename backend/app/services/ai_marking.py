@@ -35,6 +35,25 @@ def mark_key(script_id: int) -> str:
     return f"mark:{script_id}"
 
 
+def queue_mark(db: Session, script: Script, max_attempts: int) -> None:
+    """Queue (or re-queue) grading of a transcribed script. The job reads the approved guide
+    when it runs, so a job queued earlier never grades under an older revision."""
+    jobs.enqueue(
+        db,
+        JobType.MARK_SCRIPT,
+        {"script_id": script.id},
+        mark_key(script.id),
+        max_attempts=max_attempts,
+        requeue=True,
+    )
+
+
+def _require_guide(db: Session, exam: Exam) -> None:
+    from app.services.guide import require_usable
+
+    require_usable(db, exam)
+
+
 def exam_spec(exam: Exam, curriculum: str, *, visual: bool = False) -> ExamSpec:
     """What the Marker sees: subject, questions and mark scheme. No student information."""
     subject = get_registry().get(curriculum, exam.subject_code)
@@ -125,6 +144,7 @@ def rerun_script(db: Session, actor: User | None, script: Script, settings: Sett
     exam = db.get(Exam, script.exam_id)
     if exam is None:  # pragma: no cover
         raise ConflictError("Exam missing", code="conflict")
+    _require_guide(db, exam)
     page_check.require_checked(exam)
     from app.services.answer_sheets import require_complete
 
@@ -140,6 +160,7 @@ def rerun_visible_script(db: Session, actor: User, script_id: int, settings: Set
 def rerun_exam(db: Session, actor: User | None, exam: Exam, settings: Settings) -> int:
     """Re-run AI marking for every unconfirmed script of an exam that the AI is not already
     working on. Confirmed scripts are never touched. Returns the number of scripts re-run."""
+    _require_guide(db, exam)
     page_check.require_checked(exam)
     scripts = [
         s
@@ -175,6 +196,7 @@ def start_ai_marking(db: Session, actor: User, exam_id: int, settings: Settings)
     exam = get_visible_exam(db, actor, exam_id)
     if exam.status == ExamStatus.DRAFT:
         raise ConflictError("Mark the exam as ready first", code="exam.sheets_need_ready")
+    _require_guide(db, exam)
     scripts = db.scalars(select(Script).where(Script.exam_id == exam.id)).all()
     if not scripts:
         raise ConflictError("No scripts have been uploaded yet", code="ai.no_scripts")
@@ -245,6 +267,7 @@ class AiStatus:
     jobs_queued: int
     jobs_running: int
     jobs_failed: int
+    jobs_held: int
 
 
 def ai_status(db: Session, actor: User, exam_id: int) -> AiStatus:
@@ -271,6 +294,7 @@ def ai_status(db: Session, actor: User, exam_id: int) -> AiStatus:
         jobs_queued=counts.get(JobStatus.QUEUED, 0),
         jobs_running=counts.get(JobStatus.RUNNING, 0),
         jobs_failed=counts.get(JobStatus.FAILED, 0),
+        jobs_held=len(jobs.held(db, keys)),
     )
 
 

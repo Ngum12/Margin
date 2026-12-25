@@ -1,4 +1,5 @@
 import { PortalSettings } from "../components/PortalControls";
+import { CloudSettings } from "../components/CloudSettings";
 import { SchoolHardware } from "../components/SchoolHardware";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -37,6 +38,7 @@ export default function Settings() {
       </section>
       {user.role === "admin" && (
         <>
+          <CloudSettings />
           <SchoolHardware />
           <PortalSettings />
         </>

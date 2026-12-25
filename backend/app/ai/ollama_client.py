@@ -6,10 +6,13 @@ Only talks to the configured school model host. Never receives OpenAI credential
 import base64
 import http.client
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from app.ai.types import ModelCallTimeoutError, ModelOutputInvalidError, ModelUnavailableError
+
+if TYPE_CHECKING:
+    from app.config import Settings
 
 
 class OllamaClient:
@@ -20,7 +23,10 @@ class OllamaClient:
         think: bool | None = None,
         max_output_tokens: int | None = None,
         context_tokens: int | None = None,
+        settings: "Settings | None" = None,
     ) -> None:
+        # v10.1 (G-D02-3): every request is ledgered against the shared budget when known.
+        self._settings = settings
         parts = urlsplit(base_url)
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise ValueError("model_base_url must be an http(s) URL")
@@ -47,6 +53,34 @@ class OllamaClient:
     ) -> Any:
         """``slow_reply_is_invalid``: a model call that connects but does not finish in time
         raises ModelCallTimeoutError (invalid output) rather than ModelUnavailableError."""
+        ticket = None
+        if self._settings is not None:
+            from app.services import budget
+
+            ticket = budget.reserve(
+                self._settings,
+                cloud=False,
+                model=str((body or {}).get("model") or path)[:100],
+                images=sum(len(m.get("images") or []) for m in (body or {}).get("messages", [])),
+                max_output_tokens=int(self._options.get("num_predict") or 0),
+            )
+        progress = {"sent": False}
+        try:
+            return self._send(method, path, body, slow_reply_is_invalid, progress)
+        finally:
+            if ticket is not None and self._settings is not None:
+                from app.services import budget
+
+                budget.settle(self._settings, ticket, sent=progress["sent"])
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None,
+        slow_reply_is_invalid: bool,
+        progress: dict[str, bool],
+    ) -> Any:
         connection_class = (
             http.client.HTTPSConnection if self._https else http.client.HTTPConnection
         )
@@ -56,6 +90,7 @@ class OllamaClient:
                 connection.connect()
             except (OSError, http.client.HTTPException) as exc:  # includes TimeoutError
                 raise ModelUnavailableError(type(exc).__name__) from exc
+            progress["sent"] = True
             payload = json.dumps(body).encode("utf-8") if body is not None else None
             headers = {"Content-Type": "application/json"} if payload else {}
             try:
@@ -80,14 +115,22 @@ class OllamaClient:
         except json.JSONDecodeError as exc:
             raise ModelUnavailableError("bad_response") from exc
 
+    def _tags(self) -> Any:
+        """The installed-model list. Ledgered as model metadata whatever the caller is
+        doing, so it never counts as (or hides among) a marking or reading request."""
+        from app.services import budget
+
+        with budget.call(purpose="model_metadata"):
+            return self._request("GET", "/api/tags")
+
     def list_models(self) -> dict[str, str]:
         """Installed models: name -> digest."""
-        data = self._request("GET", "/api/tags")
+        data = self._tags()
         return {m["name"]: m.get("digest", "") for m in data.get("models", [])}
 
     def models_with_capability(self, capability: str) -> list[str]:
         """Installed models that report a capability, e.g. "vision"."""
-        data = self._request("GET", "/api/tags")
+        data = self._tags()
         return sorted(
             m["name"] for m in data.get("models", []) if capability in (m.get("capabilities") or [])
         )

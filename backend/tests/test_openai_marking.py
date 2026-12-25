@@ -78,7 +78,8 @@ def test_cloud_requires_explicit_authorisation_and_key(settings: Settings) -> No
 
 
 @pytest.mark.parametrize("status", [302, 401, 403, 404, 410, 429, 500, 503])
-def test_no_redirects_or_leaked_errors(settings: Settings, status: int) -> None:
+def test_no_redirects_or_leaked_errors(app: FastAPI, settings: Settings, status: int) -> None:
+    # v10.1: every request first passes the shared budget, which lives in the database.
     with patch("http.client.HTTPSConnection") as conn:
         response = conn.return_value.getresponse.return_value
         response.status = status

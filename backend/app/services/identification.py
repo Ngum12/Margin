@@ -15,7 +15,7 @@ from app.ai.prompts import load_prompt
 from app.ai.types import ModelOutputInvalidError
 from app.config import Settings
 from app.db.models import Exam, IntakePage, Student
-from app.services import audit
+from app.services import audit, budget
 
 
 class NameRead(BaseModel):
@@ -49,12 +49,13 @@ def identify_spare(
         client = ollama_client(settings)
         model = resolve_model(client, settings.reader_model)
         prompt = load_prompt("spare_name")
-        response = client.chat_json(
-            model.name,
-            prompt.render(),
-            NameRead.model_json_schema(),
-            images=[buffer.getvalue()],
-        )
+        with budget.call(purpose="spare_name_read"):
+            response = client.chat_json(
+                model.name,
+                prompt.render(),
+                NameRead.model_json_schema(),
+                images=[buffer.getvalue()],
+            )
         try:
             name = NameRead.model_validate_json(response).name.strip().casefold()
         except ValidationError:
@@ -87,4 +88,8 @@ def identify_spare(
                 "suggested_student_id": item.suggested_student_id,
             },
         )
+        # v10.1 (G-D02-1): link it if that student's answer is already waiting for it.
+        from app.services import continuation
+
+        continuation.identified(db, item, settings)
         db.commit()

@@ -25,7 +25,7 @@ import { flatPoints, nextDeduction, step } from "../review/focus";
 import type { FlatPoint } from "../review/focus";
 import { actionForKey, activatesOnEnter, isTypingTarget, SHORTCUTS } from "../review/keyboard";
 import type { ReviewAction } from "../review/keyboard";
-import { ConfirmButton, ModelLabel, TestModelBanner } from "../review/ModelLabel";
+import { ConfirmButton, ModelLabel, SimulatedBanner, TestModelBanner } from "../review/ModelLabel";
 import { PageViewer } from "../review/PageViewer";
 import { useHeartbeat } from "../review/useHeartbeat";
 import { FIT, nextCategory, rotate, zoomIn, zoomOut } from "../review/viewer";
@@ -681,6 +681,7 @@ function ReviewScreen({
 
       <div className="desk-messages">
         {review.test_model && <TestModelBanner />}
+        {review.simulated && <SimulatedBanner />}
         {review.script.manual_reason && (
           <p className="notice notice-warning" role="status">
             {t("review.manualMarking")}{" "}
@@ -1092,6 +1093,12 @@ function PointRow({
           }
         >
           <strong>{t("verify." + point.verification.status)}</strong>
+          {point.verification.hold_reason && (
+            <p data-testid="hold-reason">
+              <strong>{t("verify.why")}</strong> ·{" "}
+              {t("holdCause." + point.verification.hold_reason)}
+            </p>
+          )}
           {point.verification.risk === "occluded" && <p>{t("verify.hidden")}</p>}
           {point.verification.risk === "competing_geometry" && <p>{t("verify.geometry")}</p>}
           {point.verification.extra_view && <p>{t("verify.zoomed")}</p>}
@@ -1107,6 +1114,20 @@ function PointRow({
               </span>
             ))}
           </div>
+          {point.verification.components && point.verification.components.length > 0 && (
+            <div className="luna-parts" data-testid="parts">
+              <strong>{t("verify.parts")}</strong>
+              <ul>
+                {point.verification.components.map((part, i) => (
+                  <li key={i}>
+                    {part.name} · {t("partVisibility." + part.visibility)} ·{" "}
+                    {t("partMeets." + part.meets)} ·{" "}
+                    {part.needed ? t("verify.partNeeded") : t("verify.partSpare")}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {point.verification.spatial_evidence && (
             <p>
               <strong>{t("verify.spatial")}</strong> · {point.verification.spatial_evidence}

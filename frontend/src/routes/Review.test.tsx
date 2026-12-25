@@ -893,3 +893,62 @@ it("keeps the disputed feature visible and lets the teacher expand completed che
   expect(screen.queryByText("Complete outline")).toBeNull();
   expect(screen.getByText("Label endpoint")).toBeVisible();
 });
+
+it("explains why a drawn point is held and which parts were checked (v9)", async () => {
+  const data = review();
+  const q = at(data.questions, 0);
+  q.points = [
+    point({
+      description: "The solution ray points right from the chosen boundary.",
+      proposed_marks: null,
+      verification: {
+        status: "ambiguous",
+        risk: "occluded",
+        hold_reason: "obscured_evidence",
+        components: [
+          {
+            name: "ray points right",
+            needed: true,
+            visibility: "visible",
+            meets: "yes",
+            connectivity: "not_applicable",
+            confidence: 0.99,
+          },
+          {
+            name: "ray starts at the boundary",
+            needed: true,
+            visibility: "hidden",
+            meets: "unknown",
+            connectivity: "not_applicable",
+            confidence: 0.99,
+          },
+        ],
+        checks: [],
+      },
+    }),
+  ];
+  setup(data);
+  renderApp("/exams/7/review/5");
+  const reason = await screen.findByTestId("hold-reason");
+  expect(reason).toHaveTextContent(en.holdCause.obscured_evidence);
+  const parts = screen.getByTestId("parts");
+  expect(parts).toHaveTextContent(en.verify.parts);
+  expect(parts).toHaveTextContent(
+    `ray starts at the boundary · ${en.partVisibility.hidden} · ${en.partMeets.unknown} · ${en.verify.partNeeded}`,
+  );
+  expect(fr.holdCause.obscured_evidence).not.toBe(en.holdCause.obscured_evidence);
+  expect(Object.keys(fr.holdCause).sort()).toEqual(Object.keys(en.holdCause).sort());
+  expect(Object.keys(fr.partVisibility).sort()).toEqual(Object.keys(en.partVisibility).sort());
+  expect(Object.keys(fr.partMeets).sort()).toEqual(Object.keys(en.partMeets).sort());
+});
+
+it("shows no hold reason on a verified point (v9)", async () => {
+  const data = review();
+  const q = at(data.questions, 0);
+  q.points = [point({ verification: { status: "verified", hold_reason: null, checks: [] } })];
+  setup(data);
+  renderApp("/exams/7/review/5");
+  expect(await screen.findByText(en.verify.verified)).toBeVisible();
+  expect(screen.queryByTestId("hold-reason")).toBeNull();
+  expect(screen.queryByTestId("parts")).toBeNull();
+});

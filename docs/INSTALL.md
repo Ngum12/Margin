@@ -40,13 +40,15 @@ Copy `.env.example` to `.env` (in the `Margin` folder) and change only these lin
 
 ```
 MARGIN_ENV=production
-MARGIN_HOST=127.0.0.1          # only Caddy (HTTPS, below) talks to Margin directly
+MARGIN_HOST=127.0.0.1
 MARGIN_PORT=8000
 MARGIN_AI_BACKEND=ollama
 MARGIN_MODEL_BASE_URL=http://127.0.0.1:11434
 ```
 
-`.env` is private to this computer and is never uploaded anywhere.
+Only Caddy (HTTPS, below) talks to Margin directly. `.env` is private to this computer and is
+never uploaded anywhere. For optional cloud marking, see
+[Turn on cloud marking](LUNA.md#turn-on-cloud-marking).
 
 ### Sign-in over the school network: HTTPS with Caddy
 

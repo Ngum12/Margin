@@ -44,6 +44,7 @@ class ExamSummaryOut(ApiModel):
     updated_at: datetime
     auto_start_marking: bool = True
     show_scheme_to_students: bool
+    comment_mode: str = "selective"
 
 
 class PointOut(ApiModel):
@@ -74,9 +75,31 @@ class ValidationReportOut(ApiModel):
     is_ready: bool
 
 
+class GuideRevisionOut(ApiModel):
+    number: int
+    source: str
+    digest: str
+    created_at: datetime
+    approved_at: datetime | None
+    approved_by: str | None
+
+
+class GuideStateOut(ApiModel):
+    """Whether grading may use the guide, and what the teacher must do next (V10-G1)."""
+
+    state: str  # draft, approved, clarification_pending, changed, legacy_unapproved
+    next_action: str  # approve, approve_clarification, follow_up, none
+    digest: str  # of the guide stored now, exactly as shown: approval must send it back
+    approved: GuideRevisionOut | None
+    pending: GuideRevisionOut | None
+    pending_scheme: MarkSchemeIn | None
+    follow_up_script_ids: list[int]
+
+
 class ExamDetailOut(ExamSummaryOut):
     questions: list[QuestionOut]
     validation: ValidationReportOut
+    guide: GuideStateOut
 
 
 class ImportPreviewOut(ApiModel):

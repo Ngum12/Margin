@@ -2,7 +2,9 @@
 
 import base64
 import json
+import math
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -117,7 +119,7 @@ def test_positioned_papers(
     )
     monkeypatch.setattr(practice, "migrate", lambda: None)
     monkeypatch.setattr(practice, "make_engine", lambda settings: app.state.engine)
-    practice.setup(PASSWORD)
+    practice.setup(PASSWORD, approve=True)  # v10: the explicit practice teacher approval
     practice.setup()
     teacher = ApiUser(app, "teacher")
     path = "/api/exams/1/stack"
@@ -197,6 +199,21 @@ def test_positioned_papers(
                 (dest / f"{letter}.json").write_text(json.dumps(data))
             assert len(marks) == 20
             assert data["omitted"] == 0
+            # v9: a persistent per-criterion record, with no answer text or identity.
+            assert data["suppressed"] == []
+            assert data["frame"].startswith("upright page, mm from top left")
+            for page in data["pages"]:
+                reg = page["registration"]
+                assert set(reg) == {"sheet", "page_number", "token"}
+                assert len(reg["token"]) == 16
+            located = [m for m in marks if "reason" in m]
+            assert located
+            for m in located:
+                assert m["sign"] == m["kind"]
+                assert m["status"] == "verified"
+                assert re.fullmatch(r"[0-9a-f]{16}", m["evidence"])
+                assert len(m["target"]) == 2
+                assert m["placement"] in ("detail", "margin")
             assert len({m["point"] for m in marks}) == 20
             for label, expected in zip(practice.LABELS, CASES[letter][0].split(), strict=True):
                 group = [m for m in marks if m["label"] == label]
@@ -234,6 +251,20 @@ def test_positioned_papers(
     assert f100c1.tick(app.state.sessionmaker, cfg)
     assert f100c1.tick(app.state.sessionmaker, cfg)
     assert not f100c1.tick(app.state.sessionmaker, cfg)
+    # v9: a plan is stale once its page is no longer registered to the same sheet.
+    from app.db.models import AnswerSheet
+
+    plan_path = "/api/scripts/3/f100c1"
+    assert teacher.get(plan_path).status_code == 200
+    with app.state.sessionmaker() as db:
+        sheet = db.get_one(AnswerSheet, db.get_one(Script, 3).pages[0].answer_sheet_id)
+        original, sheet.token = sheet.token, "REPLACEDSHEETTOKEN"
+        db.commit()
+    assert teacher.get(plan_path).status_code == 409
+    with app.state.sessionmaker() as db:
+        db.get_one(AnswerSheet, sheet.id).token = original
+        db.commit()
+    assert teacher.get(plan_path).status_code == 200
 
 
 def test_targets_are_optional_and_conservative() -> None:
@@ -312,8 +343,26 @@ def test_localisation_guards(risk: str, monkeypatch: pytest.MonkeyPatch) -> None
     placed = layout.marks[0]
     assert placed.placement == ("detail" if risk == "valid" else "margin")
     if risk == "valid":
-        assert (
-            3.7 <= ((placed.x * 210 + 1.8 - 110) ** 2 + (placed.y * 297 - 120) ** 2) ** 0.5 <= 9.51
-        )
+        # v10.2: the guard is the stroke's round footprint (CLEARANCE_MM), so a pocket 3.35 mm
+        # (the planner's nearest trial) from the location can be clear. Check the clearance
+        # itself: every stroke stays CLEARANCE_MM from every drawn ink pixel (6 px per mm).
+        from app.redpen.plotter import CLEARANCE_MM, shape
+
+        cx, cy = placed.x * 210 + 1.8, placed.y * 297
+        assert 3.35 <= ((cx - 110) ** 2 + (cy - 120) ** 2) ** 0.5 <= 9.51
+        gray = page.convert("L")
+        ink = [
+            (u / 6, v / 6)
+            for u in range(640, 680)
+            for v in range(700, 740)
+            if isinstance(value := gray.getpixel((u, v)), int) and value < 92
+        ]
+        samples = [
+            (x0 + (x1 - x0) * i / 50, y0 + (y1 - y0) * i / 50)
+            for (x0, y0), (x1, y1) in shape("cross", "", cx, cy)
+            for i in range(51)
+        ]
+        assert ink
+        assert min(math.dist(s, q) for s in samples for q in ink) >= CLEARANCE_MM
     else:
         assert placed.x * 210 < 30

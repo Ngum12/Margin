@@ -20,10 +20,14 @@ def eligible(db: Session, exam: Exam, script: Script) -> bool:
         or script.manual_reason
     ):
         return False
+    from app.services.guide import usable_revision_id
+
+    if usable_revision_id(db, exam) is None:
+        return False  # a stack never stands in for the teacher's guide approval (V10-G2)
     pages = [p for p in script.pages if p.state == PageState.ASSIGNED and not p.is_cover]
     if not pages:
         return False
-    missing, problems = readiness(db, exam.id, script.student_id)
+    missing, problems = readiness(db, exam.id, script.student_id, marking=True)
     if missing or problems:
         return False
     # Per-page QR fixes orientation. Plain cover-sheet answers still need the teacher's check.
@@ -79,5 +83,12 @@ def tick(factory: sessionmaker[Session], settings: Settings) -> int:
                     entity_id=script.id,
                     action="intake_check_failed",
                 )
+        db.commit()
+    # v10.1 (G-D02-1): link waiting continuations and re-decide scripts whose pending
+    # evidence is now complete. Not counted as queued reads (the return value's meaning).
+    with factory() as db:
+        from app.services import continuation
+
+        continuation.revisit(db, settings)
         db.commit()
     return queued

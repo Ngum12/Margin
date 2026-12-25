@@ -2,9 +2,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { request } from "../api/client";
+import { CloudHold } from "../components/CloudSettings";
 import { ErrorMessage } from "../components/ui";
 import { useLoad } from "../components/useLoad";
+import { SimulatedBanner } from "../review/ModelLabel";
 import { PenConsole, type PenRow } from "./PenConsole";
+import { stackState } from "./stackState";
 import "./stack.css";
 
 const modes = ["review", "f100c1", "pdf", "full", "feedback"] as const;
@@ -19,6 +22,9 @@ type Board = {
     printing: number;
     review: number;
     failed: number;
+    returned?: number;
+    ready_to_return?: number;
+    points_pending?: number;
   };
   pen?: PenRow[];
   mode: Mode;
@@ -38,8 +44,16 @@ type Board = {
     point: number;
     position: number;
     reason: string;
+    cause?: string | null;
   }[];
   policy_changed?: boolean;
+  // v10: one group for every script that waits on a teacher decision about the guide.
+  guide?: { state: string; next_action: string; scripts: number[]; follow_up: number[] };
+  // v10.1: one shared guide clarification per question whose method the guide does not cover.
+  clarify?: { question: string; scripts: number[] }[];
+  simulated?: number;
+  reverse_checks?: number;
+  cloud_held?: number;
   watching: boolean;
   printer: boolean;
   threshold: number;
@@ -81,6 +95,7 @@ export function StackBoard({ examId }: { examId: number }) {
     }
   }
   const percent = c.received ? Math.round((c.ready * 100) / c.received) : 0;
+  const headline = stackState(board);
   return (
     <section className="stack-board" aria-label={t("stack.title")}>
       <div className="stack-top">
@@ -92,15 +107,36 @@ export function StackBoard({ examId }: { examId: number }) {
         </div>
         <div className="stack-mode">{t("stack.modes." + board.mode)}</div>
       </div>
+      <p
+        role="status"
+        aria-label={t("stack.stateLabel")}
+        className={"stack-state stack-state-" + headline}
+      >
+        {t("stack.state." + headline)}
+      </p>
+      <CloudHold state={undefined} held={board.cloud_held} />
       {board.policy_changed && (
         <p role="status" className="notice notice-warning">
           {t("stack.changed")}
         </p>
       )}
-      <div className="stack-stats">
-        {(["received", "processing", "review", "ready", "printed"] as const).map((k) => (
-          <div key={k} className={k === "review" && c.review ? "stack-alert" : ""}>
-            <strong>{c[k]}</strong>
+      <h3 className="stack-group">{t("stack.scripts")}</h3>
+      <div className="stack-stats" aria-label={t("stack.scripts")}>
+        {(
+          [
+            ["received", c.received],
+            ["processing", c.processing],
+            ["review", c.review],
+            ["readyToReturn", c.ready_to_return ?? c.ready],
+            ["returned", c.returned ?? c.printed],
+            ["recoverable", c.failed],
+          ] as const
+        ).map(([k, value]) => (
+          <div
+            key={k}
+            className={(k === "review" || k === "recoverable") && value ? "stack-alert" : ""}
+          >
+            <strong>{value}</strong>
             <span>{t("stack." + k)}</span>
           </div>
         ))}
@@ -138,6 +174,15 @@ export function StackBoard({ examId }: { examId: number }) {
                 })}
               </span>
             </div>
+            <div className="stack-line">
+              <strong>{t("stack.points")}</strong>
+              <span>
+                {t("stack.pointsLine", {
+                  verified: board.verification.verified,
+                  pending: board.verification.pending,
+                })}
+              </span>
+            </div>
             {board.attention?.length ? (
               <div className="luna-items">
                 <strong>{t("verify.check", { number: board.attention.length })}</strong>
@@ -159,7 +204,9 @@ export function StackBoard({ examId }: { examId: number }) {
                         {item.code} · {item.label} ·{" "}
                         {t("verify.point", { number: item.position + 1 })}
                       </strong>
-                      <span>{t("verify." + item.reason)}</span>
+                      <span>
+                        {item.cause ? t("holdCause." + item.cause) : t("verify." + item.reason)}
+                      </span>
                     </Link>
                   ))}
                 </div>
@@ -235,6 +282,28 @@ export function StackBoard({ examId }: { examId: number }) {
             )}
           </div>
         )}
+        {board.guide && board.guide.scripts.length > 0 && (
+          <div className="stack-guide" role="status">
+            <strong>{t("stack.guideGroup", { number: board.guide.scripts.length })}</strong>
+            <span>{t("guide.state." + board.guide.state)}</span>
+            <Link to={base}>{t("stack.guideOpen")}</Link>
+          </div>
+        )}
+        {(board.simulated ?? 0) > 0 && <SimulatedBanner count={board.simulated ?? 0} />}
+        {(board.reverse_checks ?? 0) > 0 && (
+          <div className="stack-guide" role="status">
+            <strong>{t("stack.reverseChecks", { number: board.reverse_checks })}</strong>
+            <Link to={base + "/scans"}>{t("stack.inspect")}</Link>
+          </div>
+        )}
+        {(board.clarify ?? []).map((c) => (
+          <div className="stack-guide" role="status" key={c.question}>
+            <strong>
+              {t("stack.clarifyGroup", { label: c.question, number: c.scripts.length })}
+            </strong>
+            <Link to={base}>{t("stack.guideOpen")}</Link>
+          </div>
+        ))}
         {board.flags.length > 0 && (
           <details className="stack-holds" open={board.flags.length <= 4}>
             <summary>{t("stack.holds", { number: board.flags.length })}</summary>
@@ -250,7 +319,7 @@ export function StackBoard({ examId }: { examId: number }) {
                       to={
                         f.reason === "printer"
                           ? "/settings"
-                          : f.reason === "pages"
+                          : ["pages", "continuation", "late_continuation"].includes(f.reason)
                             ? base + "/scans"
                             : base + "/review/" + String(f.id)
                       }

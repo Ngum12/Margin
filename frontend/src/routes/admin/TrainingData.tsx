@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { api } from "../../api/endpoints";
 import type { ExportJob } from "../../api/types";
+import { CloudHold } from "../../components/CloudSettings";
 import { ErrorMessage, Loading } from "../../components/ui";
 import { useLoad } from "../../components/useLoad";
 import { ExportJobList } from "../../exam/ExportJobs";
@@ -96,7 +97,8 @@ export default function TrainingData() {
             {t("ai.retirement", { model: status.marker_model, date: status.marker_shutdown_date })}
           </p>
         )}
-        {config.ai_backend === "openai" && (
+        {config.ai_backend === "openai" && <CloudHold state={status.cloud_state} />}
+        {config.ai_backend === "openai" && (status.cloud_state ?? "ready") === "ready" && (
           <p role="status">
             {t(status.marker_model_installed ? "ai.cloudReady" : "ai.cloudUnavailable", {
               model: config.marker_model,

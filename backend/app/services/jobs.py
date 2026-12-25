@@ -3,6 +3,7 @@
 - ``enqueue`` is idempotent: the idempotency key is unique.
 - ``claim_next`` takes a job with a conditional UPDATE, so two workers can never run the same job.
 - Failed attempts are retried with exponential backoff up to ``max_attempts``.
+- Cloud work refused by the spending control is held (``hold``), without using an attempt.
 - Jobs left "running" by a worker that died (stale heartbeat) are put back in the queue.
 """
 
@@ -116,6 +117,37 @@ def retry_or_fail(db: Session, job: Job, error: str) -> None:
     delay = min(BACKOFF_BASE * (2 ** (job.attempts - 1)), BACKOFF_MAX)
     job.status = JobStatus.QUEUED
     job.run_after = utcnow() + delay
+
+
+CLOUD_HELD = "cloud_held: "
+
+
+def hold(db: Session, job: Job, code: str, retry_seconds: int) -> None:
+    """Cloud work waits for an administrator (v10.2). A hold is not a failed attempt: the job
+    keeps its attempts, so waiting for money can never fail a script."""
+    job.last_error = (CLOUD_HELD + code)[:300]
+    job.locked_by = None
+    job.attempts = max(0, job.attempts - 1)
+    job.status = JobStatus.QUEUED
+    job.run_after = utcnow() + timedelta(seconds=retry_seconds)
+
+
+def release_held(db: Session) -> int:
+    """Run every waiting cloud job now (amount raised, resumed, connection repaired)."""
+    done = db.execute(
+        update(Job)
+        .where(Job.status == JobStatus.QUEUED, Job.last_error.startswith(CLOUD_HELD))
+        .values(run_after=utcnow())
+        .execution_options(synchronize_session=False)
+    )
+    return cast(CursorResult[Any], done).rowcount
+
+
+def held(db: Session, keys: Iterable[str] | None = None) -> list[Job]:
+    query = select(Job).where(Job.status == JobStatus.QUEUED, Job.last_error.startswith(CLOUD_HELD))
+    if keys is not None:
+        query = query.where(Job.idempotency_key.in_(list(keys)))
+    return list(db.scalars(query))
 
 
 def requeue_stale(db: Session, stale_after: timedelta, now: datetime | None = None) -> list[int]:

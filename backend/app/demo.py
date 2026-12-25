@@ -5,11 +5,11 @@ normal services, so it is audited like real work. Run once; it refuses to run tw
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import ExamStatus, Role, School, User
+from app.db.models import Exam, Role, School, User
 from app.schemas.accounts import UserCreateIn
 from app.schemas.classes import ClassIn
 from app.schemas.mark_scheme import MarkSchemeIn, PointGroup, PointIn, PointRules, QuestionIn
-from app.services import classes, cover_sheets, exams, students
+from app.services import classes, cover_sheets, exams, guide, students
 from app.services.users import create_user_unchecked
 
 DEMO_TEACHER = "demo"
@@ -144,7 +144,9 @@ def seed_demo(db: Session, password: str) -> tuple[str, int]:
         exam.term = "Demo term"
         db.flush()
         exams.replace_mark_scheme(db, teacher, exam.id, scheme)
-        exams.set_status(db, teacher, exam.id, ExamStatus.READY)
+        db.flush()
+        # The demo teacher approves the synthetic guide explicitly, like any teacher (v10).
+        guide.approve(db, teacher, exam.id, guide.stored_digest(db.get_one(Exam, exam.id)))
         cover_sheets.prepare_sheets(db, teacher, exam.id)
         if not first_exam:
             first_exam = exam.id

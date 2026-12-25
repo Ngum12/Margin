@@ -11,7 +11,10 @@ from app.startup_checks import UnsafeConfigurationError, check_startup_safety
 
 def _production(settings: Settings, **overrides: object) -> Settings:
     """Production with a real AI backend (the test backend is refused in production)."""
-    return settings.model_copy(update={"env": "production", "ai_backend": "ollama", **overrides})
+    # v10.1: a production configuration never carries the test suite's simulation label.
+    return settings.model_copy(
+        update={"env": "production", "ai_backend": "ollama", "provider_simulation": "", **overrides}
+    )
 
 
 def test_production_defaults_to_secure_cookies(settings: Settings) -> None:

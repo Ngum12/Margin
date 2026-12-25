@@ -3,7 +3,10 @@ import type {
   AiProgress,
   AiStatus,
   CoverSheetRow,
+  CommentMode,
   ExamDetail,
+  GuideApproval,
+  GuideSource,
   ExamStatus,
   ExportJob,
   ExamSummary,
@@ -58,8 +61,23 @@ export const api = {
   ) => request<ExamDetail>("PATCH", `/api/exams/${String(id)}`, { json: data }),
   updateExamSettings: (id: number, data: { show_scheme_to_students: boolean }) =>
     request<ExamDetail>("PUT", `/api/exams/${String(id)}/settings`, { json: data }),
-  saveMarkScheme: (id: number, scheme: MarkSchemeInput) =>
-    request<ExamDetail>("PUT", `/api/exams/${String(id)}/mark-scheme`, { json: scheme }),
+  saveMarkScheme: (id: number, scheme: MarkSchemeInput, source: GuideSource = "editor") =>
+    request<ExamDetail>("PUT", `/api/exams/${String(id)}/mark-scheme?source=${source}`, {
+      json: scheme,
+    }),
+  /** Approve exactly the guide shown, identified by the digest the server sent with it. */
+  setCommentMode: (id: number, mode: CommentMode) =>
+    request<ExamDetail>("PUT", `/api/exams/${String(id)}/comment-mode`, { json: { mode } }),
+  approveGuide: (id: number, digest: string) =>
+    request<GuideApproval>("POST", `/api/exams/${String(id)}/guide/approve`, {
+      json: { digest },
+    }),
+  proposeClarification: (id: number, scheme: MarkSchemeInput) =>
+    request<ExamDetail>("PUT", `/api/exams/${String(id)}/guide/clarification`, { json: scheme }),
+  withdrawClarification: (id: number) =>
+    request<ExamDetail>("DELETE", `/api/exams/${String(id)}/guide/clarification`),
+  acceptGuideFollowUp: (scriptId: number) =>
+    request<{ ok: boolean }>("POST", `/api/scripts/${String(scriptId)}/guide/accept`),
   setExamStatus: (id: number, status: ExamStatus) =>
     request<ExamDetail>("PUT", `/api/exams/${String(id)}/status`, { json: { status } }),
   deleteExam: (id: number) => request<undefined>("DELETE", `/api/exams/${String(id)}`),

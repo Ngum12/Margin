@@ -30,7 +30,7 @@ from app.db.models import (
 from app.services import transcripts
 from app.services.access import get_visible_exam
 from app.services.decisions import current_decisions, exam_questions
-from app.services.provenance import marker_models, test_model_scripts
+from app.services.provenance import marker_models, simulated_scripts, test_model_scripts
 from app.services.scoring import score_question
 
 if TYPE_CHECKING:
@@ -73,6 +73,8 @@ class ScriptResult:
     pages: list[ResultPage] = field(default_factory=list)
     # Output from a test model (Mock): labelled in every export (owner, 2026-10-15).
     test_model: bool = False
+    # v10.1: simulated model replies, labelled in every output and never really returned.
+    simulated: bool = False
     models: list[str] = field(default_factory=list)
     # Red pen layout and the confirming teacher's name for the marked PDF (filled in by the
     # exports service).
@@ -123,6 +125,7 @@ def script_results(
         )
     }
     tested = test_model_scripts(db, [s.id for s in scripts])
+    simulated = simulated_scripts(db, [s.id for s in scripts])
     models = marker_models(db, [s.id for s in scripts])
     # Use the exact issued sheet, never scan order or a guessed handwriting location.
     questions_by_sheet: dict[tuple[int, int], set[int]] = {}
@@ -172,6 +175,7 @@ def script_results(
             script,
             question_results,
             test_model=script.id in tested,
+            simulated=script.id in simulated,
             models=models.get(script.id, []),
         )
         if with_pages:

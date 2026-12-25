@@ -5,6 +5,114 @@ It starts with **two separate reads by the same model per eligible question**. T
 agree on a mistake. Measure agreement against teacher-marked papers before enabling
 automatic confirmation. The offline demo uses preset results.
 
+> **Status in v10.2**
+> - **Implemented:** the administrator controls, the budget, the pause and the connection test.
+> - **Tested with simulated replies only.** No version since v9 has made a live request.
+> - **Off by default.** A new installation authorises USD 0.00 and sends nothing.
+> - **Local marking with Ollama needs none of this** and costs nothing.
+
+## Turn on cloud marking
+
+Three things are needed: an API key and the model's prices on the server, and an amount
+authorised by a Margin administrator. Teachers cannot authorise spending.
+
+### 1. Prepare the provider account
+
+1. Create a separate project at [OpenAI](https://platform.openai.com/) for Margin, with
+   billing, and create a key for it. A chat subscription does not include API access.
+2. **Set a spending limit or alert in that project.** Margin's limit is a local safeguard. It
+   cannot stop charges made with the same key elsewhere, and it is not a provider billing
+   ceiling.
+3. Read the current price of the model on the
+   [pricing page](https://developers.openai.com/api/docs/pricing).
+
+### 2. Configure the Margin computer
+
+Open the private settings file from the Margin folder in Windows PowerShell:
+
+```powershell
+notepad .env
+```
+
+Set these lines, with your own key and the current prices in US dollars per million tokens:
+
+```dotenv
+MARGIN_AI_BACKEND=ollama
+MARGIN_MARKING_PROVIDER=openai
+MARGIN_OPENAI_MODEL=gpt-6-luna
+MARGIN_OPENAI_API_KEY=your-key
+MARGIN_OPENAI_PRICE_INPUT_USD_PER_MTOK=
+MARGIN_OPENAI_PRICE_OUTPUT_USD_PER_MTOK=
+```
+
+- **Prices.** On 25 December 2026 the provider listed `gpt-6-luna` at USD 0.10 for input and
+  USD 0.50 for output. It listed cache writes at up to USD 0.25 per million input tokens.
+  Margin records one input price, so enter the highest input rate that can apply to you.
+  Prices change: check them yourself. Margin never supplies a price.
+- **The key stays on the server.** `.env` is ignored by Git and by Docker builds. Do not put
+  the key in a screenshot, a message or a command line. Margin does not store it in the
+  database, show it on a page, or include it in a backup.
+- **To avoid a key on disk,** leave that line out and start Margin with
+  `python scripts/run.py --marker gpt-6-luna`. It asks for the key without showing it and
+  keeps it only until Margin stops.
+- **Local reader.** Cloud marking still uses Ollama to read pages and names. Keep it running,
+  or set `MARGIN_OPENAI_DIRECT_NAMED=true` and use named papers only.
+
+Stop Margin and start it again after any change:
+
+```powershell
+python scripts/run.py
+```
+
+### 3. Authorise an amount
+
+1. Sign in as an administrator and open **Settings → AI Model & Spending**.
+2. Check the model, the prices and that the API key shows as configured.
+3. Enter the **total** amount, tick the confirmation and choose **Authorise**. The amount is
+   the total since installation, not an addition. Start small.
+4. Choose **Check access (no charge)** to look up the model. It sends no student work and starts
+   no paid generation. The optional paid test sends one generated picture. It asks for its
+   own approval and counts against the same amount.
+
+| What the page shows | Meaning |
+| --- | --- |
+| Estimated spending | Reported tokens at the configured prices. The provider's invoice decides |
+| Sent, waiting for a reply | Reserved for requests in progress |
+| Cost not confirmed | Requests that ended without a usage report, counted at their full reservation |
+| Remaining | Authorised total minus the three amounts above |
+
+### How the limit works
+
+- **Reserved before sending.** Margin reserves the highest expected cost of a request in one
+  database step. Several workers cannot spend the same dollar. Requests that do not fit are
+  not sent.
+- **Settled afterwards.** A usage report replaces the reservation with the reported cost. A
+  lost reply, a time-out or a missing report keeps the full reservation.
+- **Refused by the provider before any work** (a wrong key, no permission, an unknown model
+  or a rate limit): the reservation is released.
+- **When the amount runs out,** marking waits. Scans and finished questions are kept, no
+  answer becomes a zero, and readings already paid for are not bought again. Raise the total
+  and the work continues by itself, normally within five minutes.
+- **Pause cloud marking** stops every new request at once. A request already sent finishes
+  and is counted. Resume when ready.
+- **A changed model or price needs a new authorisation,** even for the same amount.
+- **Every change is audited** with the administrator, the time and both amounts.
+
+### If something is wrong
+
+| Message | What to do |
+| --- | --- |
+| Margin does not start and asks for `MARGIN_OPENAI_API_KEY` | Add the key to `.env`, or choose `MARGIN_MARKING_PROVIDER=ollama` |
+| Prices are not configured or not valid | Add both prices, above zero, and restart |
+| No amount is authorised | An administrator authorises an amount |
+| The model or its prices changed | Check them, then authorise the total again |
+| The key was refused | Correct or replace the key in `.env` and restart. Waiting papers resume |
+| No permission or model not found | Check the project's access and `MARGIN_OPENAI_MODEL` |
+| Quota or rate limit | Check the provider's billing and limits, or lower `MARGIN_OPENAI_PARALLEL_QUESTIONS` |
+| Margin does not start and names a price | The price is zero, negative or not a number. Correct it |
+
+If a key may have been exposed, revoke it at the provider first, then replace it in `.env`.
+
 ## Verification and parallel marking
 
 The ZIP includes a [practice launcher](../START-HERE.txt). The school installation below
@@ -16,7 +124,9 @@ The worker checks the QR pair against the issued page, prepares the answer boxes
 submits up to four questions from the current script at once. Within one question the checks
 are sequential. Each uses fresh context. The first response is never shown to the verifier.
 Database writes remain on one thread. A finished question is saved before the worker advances.
-In-flight requests can be repeated after a crash. Other scripts remain eligible during review.
+A reply that reached Margin is kept until its question is finished, so a restart does not buy
+it again. A request interrupted before its reply arrived is sent again and may be charged
+twice. Other scripts remain eligible during review.
 
 | Finding | Action |
 | --- | --- |
@@ -53,25 +163,12 @@ launcher and worker. Only one launcher should own the database.
 1. Check that the school has approved external processing for the material. Switching the
    marker affects **all eligible jobs on this installation**, including pending jobs.
    Leave the school installation in local mode if permission is unclear.
-2. Obtain a project key from [OpenAI API keys](https://platform.openai.com/api-keys).
-   Use a dedicated project with model read and Responses creation access. Check API billing
-   and usage limits. A chat subscription alone does not configure the server.
-3. In PowerShell, from the installed Margin repository, run the following command.
-
-   ```powershell
-   python scripts/run.py --marker gpt-6-luna --rebuild
-   ```
-
-4. Enter the key only at the hidden terminal prompt if requested. The override lasts for
-   this launch. The launcher passes the settings to the web process and worker and excludes
-   the project key from npm's environment. The browser never needs the key.
-5. Sign in. Check the dashboard for the worker, reader and OpenAI access. A metadata check
-   verifies visibility of the model, without sending an answer. It cannot verify quota,
-   marking quality or permission to generate responses.
-6. Approve the marking guide, issue a **named question paper**, and scan both codes on
+2. Follow [Turn on cloud marking](#turn-on-cloud-marking) with a small amount.
+3. Sign in. Check the dashboard for the worker, the reader and OpenAI access.
+4. Approve the marking guide, issue a **named question paper**, and scan both codes on
    each side. Keep writing inside the answer boxes. Choose teacher review for the first run.
    Upload under Scans, complete any outstanding page checks, then start marking.
-7. Compare the evidence and marks with an independently marked copy, including wrong answers,
+5. Compare the evidence and marks with an independently marked copy, including wrong answers,
    diagrams, uncertain handwriting and blanks. Check every point, the total and the provider's
    actual usage. Only a separate release action makes results visible to students.
 
@@ -109,19 +206,9 @@ To switch back to the installed local marker, use the following command.
 python scripts/run.py --marker ollama
 ```
 
-For repeated use, set these values in the installation's private server configuration.
-Provide `MARGIN_OPENAI_API_KEY` separately via a protected server environment. Never put it
-in Git, a screenshot, a frontend configuration file, a shared support bundle or a command
-line. The school reader remains required outside the named-paper shortcut. A conventional local-only installation
+For repeated use, set the values in `.env` as described in
+[Configure the Margin computer](#2-configure-the-margin-computer). A local-only installation
 uses `MARGIN_MARKING_PROVIDER=ollama` and needs no external key.
-
-```dotenv
-MARGIN_AI_BACKEND=ollama
-MARGIN_MARKING_PROVIDER=openai
-MARGIN_OPENAI_MODEL=gpt-6-luna
-MARGIN_OPENAI_PARALLEL_QUESTIONS=4
-MARGIN_OPENAI_DIRECT_NAMED=false
-```
 
 Restart the server **and** worker after changes. Keep `MARGIN_ALLOW_PUBLIC_MODEL_HOST=false`.
 The OpenAI client has a fixed destination, separate from the local reader URL. A different
@@ -146,4 +233,5 @@ API protocol needs a new adapter. Never put an OpenAI credential on a third-part
   requires one model for a class, review the previously completed scripts separately.
 - The API check may fail because of permission, connectivity or a retired model. Check
   the project, model ID, billing and network before retrying. A model access check does
-  not spend generation tokens. Repeated marking calls can incur additional charges.
+  not spend generation tokens. No check is sent while cloud
+  marking is locked or paused. Repeated marking calls can incur additional charges.

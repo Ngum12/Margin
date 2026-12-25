@@ -3,6 +3,8 @@
 Errors:
 - ModelUnavailableError (server down, timeout, model not pulled) propagates: the job is retried
   with backoff.
+- budget.CloudHoldError (amount used up, paused, not authorised) propagates: the job waits
+  without using an attempt. Finished questions stay stored; nothing becomes a zero.
 - ModelOutputInvalidError after the allowed retries: the script is flagged for manual marking
   with a reason and the job completes. Nothing is invented and nothing partial is stored for
   the failed item.
@@ -14,7 +16,7 @@ from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -53,7 +55,19 @@ from app.db.models import (
     TranscriptionSource,
 )
 from app.marks import to_half_marks
-from app.services import audit, exports, jobs, stacks, transcripts, uploads, vision
+from app.services import (
+    audit,
+    budget,
+    continuation,
+    exports,
+    guide,
+    jobs,
+    paid_replies,
+    stacks,
+    transcripts,
+    uploads,
+    vision,
+)
 from app.services.ai_marking import exam_spec, mark_key, update_exam_progress
 from app.services.answer_sheets import require_complete
 from app.services.candidates import identify as identify_candidate
@@ -129,7 +143,7 @@ def transcribe_script(
         exam = db.get(Exam, script.exam_id)
         if exam is None:  # pragma: no cover
             return
-        require_complete(db, exam.id, script.student_id)
+        require_complete(db, exam.id, script.student_id, marking=True)
         subject = get_registry().get(_curriculum(db, exam), exam.subject_code)
         if subject is None:  # pragma: no cover
             return
@@ -209,6 +223,12 @@ def transcribe_script(
 def _queue_marker(db: Session, script: Script, settings: Settings) -> None:
     _set_step(db, script, None)
     script.status = ScriptStatus.TRANSCRIBED
+    exam = db.get(Exam, script.exam_id)
+    if exam is None or guide.usable_revision_id(db, exam) is None:
+        # Intake continues; grading waits for a teacher-approved guide (V10-G4). Approving
+        # the guide or starting marking queues the marker.
+        db.commit()
+        return
     jobs.enqueue(
         db,
         JobType.MARK_SCRIPT,
@@ -422,13 +442,44 @@ def _cloud_call(
     figure: bool,
     drawing: bool,
     paired: bool = False,
+    continued: int = 0,
+    script: tuple[int, int] | None = None,
 ) -> tuple[MarkingProposal, float]:
     start = time.monotonic()
     client = OpenAIClient(settings)
-    proposal = vision.assess_regions(
-        settings, spec, client.model, client, images, figure, drawing=drawing, paired=paired
-    )
+    label: dict[str, Any] = {}
+    if script:
+        run_key = f"script:{script[0]}:run:{script[1]}"
+        label = {
+            "run_key": run_key,
+            "script_id": script[0],
+            "replies": paid_replies.Replies(settings, script[0], run_key, spec.questions[0].id),
+        }
+    # v10.1 (G-D02-3): every request of this question is ledgered with its run and purpose.
+    with budget.call(question_id=spec.questions[0].id, **label):
+        proposal = vision.assess_regions(
+            settings,
+            spec,
+            client.model,
+            client,
+            images,
+            figure,
+            drawing=drawing,
+            paired=paired,
+            continued=continued,
+        )
     return proposal, time.monotonic() - start
+
+
+def _require_same_guide(
+    db: Session, exam: Exam, script: Script, revision_id: int, run: int
+) -> None:
+    """A guide approval or clarification while this job ran makes its run stale. The capped
+    job retry starts again under whatever revision is approved then (V10-G4)."""
+    db.refresh(exam)
+    db.refresh(script)
+    if script.ai_run != run or guide.usable_revision_id(db, exam) != revision_id:
+        raise ModelUnavailableError("guide_changed")
 
 
 def _parallel_mark(
@@ -438,6 +489,7 @@ def _parallel_mark(
     exam: Exam,
     spec: ExamSpec,
     previous_version: str | None,
+    revision_id: int,
 ) -> bool:
     """Bound requests and image memory to one window. Only the worker writes checkpoints."""
     current_run = script.ai_run
@@ -492,6 +544,8 @@ def _parallel_mark(
                         bool(question.figure_path),
                         question.answer_space == "drawing",
                         item.id in paired_ids,
+                        len(continuation.linked(db, script).get(question.id, [])),
+                        (script.id, current_run),
                     )
                 )
             if not pending:
@@ -503,14 +557,22 @@ def _parallel_mark(
                 try:
                     proposal, seconds = result.result()
                 except ModelUnavailableError as exc:
-                    # Drain already-sent calls, then let the job queue back off.
-                    outage = exc
+                    # Drain already-sent calls, then let the job queue back off. A hold wins:
+                    # it says what an administrator must do and never uses up an attempt.
+                    if not isinstance(outage, budget.CloudHoldError):
+                        outage = exc
+                    if str(exc) == "openai_version_changed":
+                        # Never resume from replies of a model version that is gone.
+                        paid_replies.forget(db, script.id)
+                        db.commit()
                     continue
                 except (ModelOutputInvalidError, OSError):
                     failed = True
                     continue
                 if previous_version and proposal.model.version != previous_version:
                     outage = ModelUnavailableError("openai_version_changed")
+                    paid_replies.forget(db, script.id)
+                    db.commit()
                     continue
                 previous_version = proposal.model.version
                 db.refresh(script)
@@ -542,9 +604,13 @@ def _parallel_mark(
                             prompt_version=proposal.prompt_version,
                             proposed_at=proposal.created_at,
                             ai_run=current_run,
+                            guide_revision_id=revision_id,
+                            provenance=budget.provenance(settings, cloud=True),
                         )
                     )
+                paid_replies.forget(db, script.id, proposal.questions[0].question_id)
                 db.commit()
+                _require_same_guide(db, exam, script, revision_id, current_run)
         if outage:
             raise outage
     return failed
@@ -562,7 +628,13 @@ def mark_script(
         exam = db.get(Exam, script.exam_id)
         if exam is None:
             return
-        require_complete(db, exam.id, script.student_id)
+        require_complete(db, exam.id, script.student_id, marking=True)
+        revision_id = guide.usable_revision_id(db, exam)
+        if revision_id is None:
+            logger.info("Marking of script %s waits for an approved guide", script.id)
+            return
+        if cloud:
+            budget.require_open(settings)
         model = marker.model
         if isinstance(marker, OpenAIClient):
             prompt_version = vision.CLOUD_VERSION
@@ -575,7 +647,13 @@ def mark_script(
             (name, version)
             for name, version in db.execute(
                 select(MarkDecision.model_name, MarkDecision.model_version)
-                .where(MarkDecision.script_id == script.id, MarkDecision.ai_run == script.ai_run)
+                .where(
+                    MarkDecision.script_id == script.id,
+                    MarkDecision.ai_run == script.ai_run,
+                    # Teacher-only rows carried forward by a guide clarification (V10-G5)
+                    # have no model and never decide which model the run belongs to.
+                    MarkDecision.model_name.is_not(None),
+                )
                 .distinct()
             )
         }
@@ -618,7 +696,29 @@ def mark_script(
                 action="verification_changed",
                 new_value={"ai_run": script.ai_run},
             )
+        if db.scalar(
+            select(MarkDecision.id).where(
+                MarkDecision.script_id == script.id,
+                MarkDecision.ai_run == script.ai_run,
+                or_(
+                    MarkDecision.guide_revision_id.is_(None),
+                    MarkDecision.guide_revision_id != revision_id,
+                ),
+            )
+        ):
+            # Never finish a run whose earlier checkpoints used another guide revision.
+            script.ai_run += 1
+            previous_version = None
+            audit.record(
+                db,
+                actor=None,
+                entity_type="script",
+                entity_id=script.id,
+                action="guide_revision_changed",
+                new_value={"ai_run": script.ai_run, "guide_revision_id": revision_id},
+            )
         db.commit()
+        current_run = script.ai_run
         texts = (
             []
             if vision.direct_named(settings, exam)
@@ -630,7 +730,9 @@ def mark_script(
         questions = {q.id: q for q in exam.questions}
         if isinstance(marker, OpenAIClient):
             try:
-                failures = _parallel_mark(db, settings, script, exam, spec, previous_version)
+                failures = _parallel_mark(
+                    db, settings, script, exam, spec, previous_version, revision_id
+                )
             except Exception:
                 db.rollback()
                 raise
@@ -653,7 +755,7 @@ def mark_script(
                                 MarkDecision.model_name == model.name,
                                 MarkDecision.model_version == (previous_version or model.version),
                                 MarkDecision.prompt_version == version,
-                                MarkDecision.ai_run == script.ai_run,
+                                MarkDecision.ai_run == current_run,
                             )
                         )
                     )
@@ -694,15 +796,23 @@ def mark_script(
                                     model_version=proposal.model.version,
                                     prompt_version=proposal.prompt_version,
                                     proposed_at=proposal.created_at,
-                                    ai_run=script.ai_run,
+                                    ai_run=current_run,
                                     evidence_refs=_line_refs(texts, point.evidence_lines),
+                                    guide_revision_id=revision_id,
+                                    # Mock output is a test model, labelled as such.
+                                    provenance=None
+                                    if settings.ai_backend == "mock"
+                                    else budget.provenance(settings, cloud=False),
                                 )
                             )
                     failures = failures or bool(proposal.failed_question_ids)
                     db.commit()  # checkpoint every completed question, not the whole script
+                    _require_same_guide(db, exam, script, revision_id, current_run)
             finally:
                 marker.on_question = None
                 timer.finish()
+        _require_same_guide(db, exam, script, revision_id, current_run)
+        paid_replies.forget(db, script.id)
         if failures:
             _flag_manual(db, script, "ai.marker_invalid_output")
         else:

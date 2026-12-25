@@ -16,6 +16,8 @@ interface Intake {
     suggested_student_id?: number | null;
     identification_note?: string | null;
     answer_sheet_id?: number | null;
+    // v10.1 (G-D02-2): the issued face this one is the back of.
+    reverse_of?: number | null;
   }[];
   quarantine: { id: number; error_code: string }[];
 }
@@ -212,6 +214,18 @@ function MatchPage({
           pageNumber={master ? null : Number(pageNumber)}
           busy={busy}
           onAction={onAction}
+        />
+      )}
+      {page.reason === "reverse_check" && page.reverse_of != null && (
+        <ConfirmButton
+          disabled={busy}
+          label={t("hardware.blankBack")}
+          question={t("hardware.blankBackAsk", { page: page.page })}
+          onConfirm={() => {
+            onAction(() =>
+              request("POST", `/api/intake/${String(page.id)}/blank`, { json: { blank: true } }),
+            );
+          }}
         />
       )}
       <ConfirmButton

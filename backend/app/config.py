@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -69,6 +69,25 @@ class Settings(BaseSettings):
     # Model context window (prompt + image + reply). Ollama's default of 4096 is too small for a
     # page image plus prompt plus reply.
     model_context_tokens: int = Field(default=8192, ge=2048)
+    # v10.1 (G-D02-3): one shared provider budget, checked before every dispatch.
+    # A non-empty label marks a test or evaluation transport: requests are ledgered as
+    # SIMULATED under their own scope, never as live spend, and production refuses to start.
+    provider_simulation: str = Field(default="", max_length=80)
+    # Request cap of the simulated scope (created on first use).
+    simulated_request_limit: int = Field(default=1_000_000, ge=0)
+    # Request cap of the school model server; 0 means uncapped (no cost; still ledgered).
+    local_request_limit: int = Field(default=0, ge=0)
+    # Live prices in US dollars per million tokens. Unknown (None) refuses every paid request:
+    # Margin never assumes a price. Reservations use the conservative input ceiling below.
+    openai_price_input_usd_per_mtok: float | None = Field(
+        default=None, gt=0, le=10_000, allow_inf_nan=False
+    )
+    openai_price_output_usd_per_mtok: float | None = Field(
+        default=None, gt=0, le=10_000, allow_inf_nan=False
+    )
+    openai_reserve_input_tokens: int = Field(default=40_000, ge=1_000)
+    # Hard bounds on one cloud request.
+    openai_max_images: int = Field(default=8, ge=1, le=16)
     # Page images are shrunk to at most this many pixels on the long side before sending.
     reader_max_image_px: int = Field(default=1600, ge=512, le=4000)
     # Orientation layer c (Phase 4, owner change 1): the Reader judges which way up each answer
@@ -118,6 +137,14 @@ class Settings(BaseSettings):
     # Page images: resolution and JPEG quality (D-031).
     page_dpi: int = Field(default=200, ge=100, le=400)
     page_jpeg_quality: int = Field(default=90, ge=50, le=100)
+
+    @field_validator(
+        "openai_price_input_usd_per_mtok", "openai_price_output_usd_per_mtok", mode="before"
+    )
+    @classmethod
+    def _blank_price_is_missing(cls, value: object) -> object:
+        """An empty line in .env means "not set", never zero."""
+        return None if isinstance(value, str) and not value.strip() else value
 
     @property
     def cloud_marking(self) -> bool:

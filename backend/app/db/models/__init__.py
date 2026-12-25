@@ -18,9 +18,11 @@ from app.db.models.ai import (
 )
 from app.db.models.answer_sheets import AnswerSheet, PaperBox
 from app.db.models.audit import AuditEvent
+from app.db.models.budget import ProviderBudget, ProviderReply, ProviderRequest
 from app.db.models.classes import SchoolClass, Student
 from app.db.models.exams import Exam, ExamStatus, MarkSchemePoint, Question
 from app.db.models.exports import Export, ExportKind, ExportStatus
+from app.db.models.guide import GuideRevision
 from app.db.models.hardware import ExamAbsence, Hardware, IntakePage, PrintJob, ScanBatch
 from app.db.models.portal import RemarkRequest, StudentAccount, StudentLoginAttempt, StudentSession
 from app.db.models.roster import RosterImport
@@ -47,6 +49,7 @@ __all__ = [
     "Export",
     "ExportKind",
     "ExportStatus",
+    "GuideRevision",
     "Hardware",
     "IntakePage",
     "Job",
@@ -63,6 +66,9 @@ __all__ = [
     "PageState",
     "PaperBox",
     "PrintJob",
+    "ProviderBudget",
+    "ProviderReply",
+    "ProviderRequest",
     "Question",
     "QuestionComment",
     "RemarkRequest",

@@ -807,3 +807,25 @@ replacement from the first question, and preservation of earlier mark proposals.
 The first full run also reported a duplicate progress event on the second question.
 A local marker can wrap its progress callback during a call. Reset that callback between
 questions and at the end of a job. The existing progress test checks the exact sequence.
+
+## D-082 · 2026-12-25 · Administrators authorise cloud spending in the dashboard
+
+Since v10.1 the cloud budget started at zero, but only a function called by tests and private
+tools could raise it. The launcher also removed the price settings. A public installation could
+never mark with the cloud model, and refused work ended as "model unavailable".
+
+- **One ledger.** The dashboard changes the existing `provider_budget` row. There is no second
+  count. An amount needs a key, valid prices, a positive figure and an explicit confirmation.
+  It is bound to the model and prices shown at that moment.
+- **The key is only a server setting.** The API reports whether a key exists, never its value.
+- **Waiting is not failing.** A budget, pause, price or credential refusal puts the job back in
+  the queue without using an attempt. The answer, the script and the marks are unchanged.
+- **No second purchase.** A verified reading is stored (`provider_reply`) until its question is
+  finished, then removed. It is reused only for a byte-identical request.
+- **Interrupted requests stay counted** at their full reservation. HTTP 401, 403, 404 and 429
+  are the only replies treated as free.
+- **Marking is unchanged.** Prompts, thresholds, readings, identity, placement and comments are
+  the same.
+
+Tests in parallel need one temporary folder per process (`--basetemp`). A shared pytest folder
+is cleaned by every process, and one run failed there after all its tests had passed.

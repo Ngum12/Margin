@@ -81,6 +81,17 @@ def release(db: Session, actor: User, exam_id: int, data: ReleaseIn) -> Exam:
             raise ConflictError(
                 "Confirm every script or record the student's absence", code="portal.not_ready"
             )
+        from app.services.guide import require_current
+        from app.services.provenance import simulated_scripts
+
+        for script in scripts:
+            if script.status == ScriptStatus.CONFIRMED:
+                require_current(db, exam, script)
+        # v10.1: students never receive simulated model replies.
+        if simulated_scripts(db, [s.id for s in scripts]):
+            raise ConflictError(
+                "Simulated results cannot be released to students", code="portal.simulated"
+            )
     before = {
         "released_at": exam.released_at.isoformat() if exam.released_at else None,
         "visibility": exam.student_visibility,

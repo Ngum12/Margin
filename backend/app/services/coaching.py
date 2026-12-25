@@ -47,9 +47,9 @@ def advice(
         for term in ("graph", "axes", "plot ", "courbe", "histogram")
     ):
         hint = (
-            "Vérifiez les axes, leurs unités et les intervalles. Replacez deux points."
+            "Vérifiez les axes et les intervalles. Replacez deux points."
             if fr
-            else "Check the axes, units and scale intervals. Replot two points to verify."
+            else "Check the axes and scale intervals. Replot two points to verify."
         )
     elif any(
         term in (q.prompt_text or "").casefold() for term in ("map ", " map", "carte ", " carte")
@@ -85,9 +85,9 @@ def advice(
         )
     elif q.answer_space == "working":
         hint = (
-            "Reprenez chaque étape et vérifiez les signes et les unités."
+            "Reprenez chaque étape et vérifiez les signes."
             if fr
-            else "Show each step. Check signs and units against the original values."
+            else "Show each step. Check signs against the original values."
         )
     else:
         hint = (

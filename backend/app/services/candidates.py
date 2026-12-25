@@ -40,7 +40,7 @@ from app.db.models import (
 )
 from app.errors import ConflictError
 from app.papers.layout import DIGIT_BOX_X, HEADER_MM, PAGE_H, PAGE_W, TOP_QR
-from app.services import audit
+from app.services import audit, budget
 from app.services.roster import eligible_student, exam_students
 from app.sheets.candidate import parse_candidate
 from app.sheets.tokens import parse_payload
@@ -166,12 +166,13 @@ def read_strip(
     client = ollama_client(settings)
     model = resolve_model(client, settings.reader_model)
     prompt = load_prompt("candidate_read")
-    raw = client.chat_json(
-        model.name,
-        prompt.render(),
-        CandidateRead.model_json_schema(),
-        images=[header_strip(image_path, rotation, token)],
-    )
+    with budget.call(purpose="candidate_read"):
+        raw = client.chat_json(
+            model.name,
+            prompt.render(),
+            CandidateRead.model_json_schema(),
+            images=[header_strip(image_path, rotation, token)],
+        )
     try:
         read = CandidateRead.model_validate_json(raw)
     except ValidationError:
@@ -245,6 +246,11 @@ def _identify_intake(factory: sessionmaker[Session], settings: Settings, item_id
             except ConflictError as exc:
                 item.identification_note = exc.code.rsplit(".", 1)[-1][:40]
         _record(db, "intake_page", item.id, model, decision)
+        if not item.page_id:
+            # v10.1 (G-D02-1): a continuation whose student's answer is waiting for it.
+            from app.services import continuation
+
+            continuation.identified(db, item, settings)
         db.commit()
 
 

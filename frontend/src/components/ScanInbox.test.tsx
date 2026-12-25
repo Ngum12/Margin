@@ -122,3 +122,30 @@ it("preserves master page routing and requires a teacher to resolve a candidate 
     });
   });
 });
+
+it("sends the teacher's blank-back decision as the request body, only after confirmation", async () => {
+  const api = fakeApi();
+  api.on("GET /api/intake", [
+    200,
+    { ...intake, pages: [{ ...page, reason: "reverse_check", reverse_of: 10 }] },
+  ]);
+  api.on("GET /api/exams", [
+    200,
+    [{ id: 7, class_id: 3, class_name: "Form 3", title: "Test", status: "ready" }],
+  ]);
+  api.on("GET /api/classes/3/students", [200, [{ id: 9, code: "ABCDEF" }]]);
+  api.on("POST /api/intake/11/blank", [204]);
+  const user = userEvent.setup();
+  render(<ScanInbox />);
+  await user.click(await screen.findByText(/1 need attention/));
+  await user.click(screen.getByText(/Match page 2 ·/));
+  await user.click(await screen.findByText(en.hardware.blankBack));
+  expect(api.calls.some((c) => c.method === "POST")).toBe(false);
+  await user.click(screen.getByText(en.common.yes));
+  await waitFor(() => {
+    expect(api.calls.find((c) => c.method === "POST")).toMatchObject({
+      path: "/api/intake/11/blank",
+      body: { blank: true },
+    });
+  });
+});

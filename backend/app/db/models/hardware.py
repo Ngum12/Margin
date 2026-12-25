@@ -67,6 +67,11 @@ class IntakePage(IdMixin, Base):
     exam_id: Mapped[int | None] = mapped_column(ForeignKey("exam.id"))
     page_id: Mapped[int | None] = mapped_column(ForeignKey("page.id"))
     discarded: Mapped[bool] = mapped_column(Boolean, default=False)
+    # v10.1 (G-D02-2): a face without a code that directly follows an issued sheet in the
+    # same duplex batch is that sheet's reverse. ``disposition`` records how it was resolved
+    # ("verified_blank" by the intake check, or "teacher_blank"); the image is always kept.
+    reverse_of_id: Mapped[int | None] = mapped_column(Integer)
+    disposition: Mapped[str | None] = mapped_column(String(30))
 
 
 class PrintJob(IdMixin, Base):

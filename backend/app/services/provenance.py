@@ -18,6 +18,23 @@ from app.services.decisions import current_decisions
 TEST_MODEL_PREFIX = "mock-"
 
 
+# v10.1: replies produced while PROVIDER_SIMULATION was set (a synthetic transport or a
+# replayed observation). Persisted per decision, separately from the requested model's name.
+SIMULATED = "simulated"
+
+
+def simulated_scripts(db: Session, script_ids: Iterable[int]) -> set[int]:
+    """Scripts whose current decisions include a simulated reply: never a real return."""
+    ids = list(script_ids)
+    if not ids:
+        return set()
+    return {
+        script_id
+        for (script_id, _point), decision in current_decisions(db, ids).items()
+        if decision.provenance == SIMULATED
+    }
+
+
 def is_test_model(name: str | None) -> bool:
     return name is not None and name.startswith(TEST_MODEL_PREFIX)
 

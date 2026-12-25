@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../api/endpoints";
+import { CloudHold } from "../components/CloudSettings";
 import { ErrorMessage } from "../components/ui";
 import { useLoad } from "../components/useLoad";
 
@@ -48,6 +49,7 @@ export function AiPanel({
     system.marker_shutdown_date &&
       t("ai.retirement", { model: system.marker_model, date: system.marker_shutdown_date }),
     cloud &&
+      (system.cloud_state ?? "ready") === "ready" &&
       !system.marker_model_installed &&
       t("ai.cloudUnavailable", { model: system.marker_model }),
     !system.worker_online && t("ai.workerOffline"),
@@ -92,6 +94,7 @@ export function AiPanel({
           {problem}
         </p>
       ))}
+      <CloudHold state={system.cloud_state} held={status.jobs_held} />
       <p>
         {t("ai.progress", {
           waiting,

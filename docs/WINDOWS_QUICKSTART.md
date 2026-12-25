@@ -55,6 +55,7 @@ Keep `MARGIN_MODEL_BASE_URL=http://127.0.0.1:11434` when Ollama is on the same
 computer. Production requires HTTPS and secure cookies. Follow the
 [HTTPS installation guide](INSTALL.md#sign-in-over-the-school-network-https-with-caddy)
 before signing in from another computer. No public AI API key is required.
+Cloud marking is optional: [turn on cloud marking](LUNA.md#turn-on-cloud-marking).
 
 Create the school and administrator; the commands prompt privately for passwords:
 

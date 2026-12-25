@@ -160,6 +160,11 @@ def test_parallel_reviews_only_split_and_next_script_finishes(
     assert board["verification"] == {"verified": 5, "pending": 1, "rechecked": 3}
     assert board["counts"]["automatic"] == 1
     assert board["attention"][0]["reason"] == "split"
+    # v9: the teacher sees why the point is held, and scripts stay apart from points.
+    assert board["attention"][0]["cause"] == "contradictory_decisions"
+    assert board["counts"]["points_pending"] == 1
+    assert board["counts"]["ready_to_return"] == board["counts"]["ready"]
+    assert board["counts"]["returned"] == 0
     with app.state.sessionmaker() as db:
         scripts = list(db.scalars(select(Script).order_by(Script.id)))
         assert scripts[0].status == ScriptStatus.AI_MARKED
@@ -171,6 +176,7 @@ def test_parallel_reviews_only_split_and_next_script_finishes(
     proof = checked["questions"][2]["points"][0]["verification"]
     assert proof["spatial_evidence"] == "L1 formula checked"
     assert "anchor" not in proof
+    assert proof["hold_reason"] is None
     assert not review["can_confirm"]
     assert review["totals"]["decided_points"] == 2
     held = review["questions"][2]
@@ -182,6 +188,7 @@ def test_parallel_reviews_only_split_and_next_script_finishes(
     assert point["final_marks"] is None
     assert point["id"] == board["attention"][0]["point"]
     assert [r["marks"] for r in point["verification"]["checks"]] == [0, 3]
+    assert point["verification"]["hold_reason"] == "contradictory_decisions"
     assert alice.post(path + "/accept-all").json()["accepted"] == 0
     assert alice.post(path + "/confirm").status_code == 409
     assert alice.get(path + "/f100c1").status_code == 409

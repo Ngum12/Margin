@@ -128,7 +128,10 @@ class OllamaReader:
 
     def _ask(self, prompt: str, image: bytes) -> ReaderOutput:
         def call() -> ReaderOutput:
-            raw = self._client.chat_json(self.model.name, prompt, READER_SCHEMA, images=[image])
+            from app.services import budget
+
+            with budget.call(purpose="local_transcribe"):
+                raw = self._client.chat_json(self.model.name, prompt, READER_SCHEMA, images=[image])
             return parse_reader_output(raw)
 
         return call_with_retries(call, self._retries, "Reader")
@@ -192,7 +195,10 @@ class OllamaMarker:
         schema = marker_schema_for(question, len(lines) if self._evidence == "lines" else None)
 
         def call() -> tuple[PointProposal, ...]:
-            raw = self._client.chat_json(self.model.name, prompt, schema)
+            from app.services import budget
+
+            with budget.call(purpose="local_mark"):
+                raw = self._client.chat_json(self.model.name, prompt, schema)
             if self._evidence == "lines":
                 return parse_marker_lines_output(raw, question, lines)
             return parse_marker_output(raw, question, answer)

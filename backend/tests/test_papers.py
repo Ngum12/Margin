@@ -38,7 +38,14 @@ from app.sheets.candidate import (
 )
 from app.sheets.tokens import parse_payload
 from tests.conftest import World
-from tests.factories import ApiUser, Factory, make_ready_exam, run_jobs, upload_pdf
+from tests.factories import (
+    ApiUser,
+    Factory,
+    approve_guide,
+    make_ready_exam,
+    run_jobs,
+    upload_pdf,
+)
 from tests.fake_ollama import FakeOllama
 from tests.scan_builder import ScanBuilder, render_pdf_pages
 
@@ -161,10 +168,7 @@ def _ready_paper_exam(alice: ApiUser, class_id: int, subject: str = "chemistry")
     stored = alice.get(f"/api/exams/{exam['id']}").json()
     assert stored["questions"][1]["answer_space"] == "working"
     assert stored["questions"][2]["answer_lines"] == 30
-    ready = alice.put(f"/api/exams/{exam['id']}/status", json={"status": "ready"})
-    assert ready.status_code == 200, ready.text
-    body: dict[str, Any] = ready.json()
-    return body
+    return approve_guide(alice, exam["id"])
 
 
 def _ingest(app: FastAPI, world: World, settings: Settings, path: Path, pdf: bytes) -> None:

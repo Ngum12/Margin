@@ -56,6 +56,13 @@ class Exam(IdMixin, TimestampMixin, Base):
     show_scheme_to_students: Mapped[bool] = mapped_column(Boolean, default=False)
     # Question paper settings (app.schemas.paper.PaperSettings): mode, instructions, duration.
     paper: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # The teacher-approved guide revision the exam is graded under (V10-G1). No foreign key:
+    # guide_revision already refers to exam, and the services check that the revision belongs
+    # to this exam. Null until a teacher approves; legacy exams start null (V10-G3).
+    approved_guide_revision_id: Mapped[int | None] = mapped_column(Integer)
+    # Comments on returned scripts (v10): off, selective or teacher_only. Exams created before
+    # v10 keep teacher_only, which is what they printed (services.feedback_comments).
+    comment_mode: Mapped[str] = mapped_column(String(20), default="selective")
 
     school_class: Mapped[SchoolClass] = relationship()
     questions: Mapped[list["Question"]] = relationship(

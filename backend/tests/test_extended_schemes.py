@@ -14,7 +14,7 @@ from app.services.mark_scheme import validate_mark_scheme
 from app.services.scheme_documents import docx_text, extract
 from app.services.scoring import score_question
 from tests.conftest import World
-from tests.factories import ApiUser, complete_scheme
+from tests.factories import ApiUser, approve_guide, complete_scheme
 
 
 def question() -> Question:
@@ -109,7 +109,7 @@ def test_import_never_confirms_and_original_is_scoped(
     scheme = complete_scheme()
     scheme["questions"][0]["points"][0]["rules"] = {"teacher_only": True}
     assert alice.put(f"/api/exams/{exam['id']}/mark-scheme", json=scheme).status_code == 200
-    assert alice.put(f"/api/exams/{exam['id']}/status", json={"status": "ready"}).status_code == 200
+    assert approve_guide(alice, exam["id"])["status"] == "ready"
     entry = alice.post("/api/scheme-library", json={"exam_id": exam["id"]})
     assert entry.status_code == 201
     shared = bruno.get(f"/api/scheme-library/{entry.json()['id']}")

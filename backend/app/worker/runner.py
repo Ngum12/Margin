@@ -14,7 +14,7 @@ from app.ai.types import ModelUnavailableError
 from app.clock import utcnow
 from app.config import Settings
 from app.db.models import Job, WorkerHeartbeat
-from app.services import automatic_marking, f100c1, jobs, printing, scan_inbox
+from app.services import automatic_marking, budget, f100c1, jobs, printing, scan_inbox
 from app.worker.handlers import HANDLERS
 
 logger = logging.getLogger(__name__)
@@ -73,6 +73,17 @@ class Worker:
         if stale:
             logger.info("Re-queued %s job(s) left running by a stopped worker", len(stale))
 
+    def _resume_cloud(self) -> None:
+        """At start-up: the configuration may have changed, so waiting cloud work looks again."""
+        interrupted = budget.mark_interrupted(self._settings)
+        with self._factory() as db:
+            waiting = jobs.release_held(db)
+            db.commit()
+        if interrupted or waiting:
+            logger.info(
+                "Cloud start-up: %s interrupted request(s), %s waiting job(s)", interrupted, waiting
+            )
+
     def run_once(self) -> bool:
         """Run the next due job. Returns False when there was nothing to do."""
         with self._factory() as db:
@@ -83,8 +94,11 @@ class Worker:
         self._current_job = job_id
         logger.info("Job %s (%s) started", job_id, job_type.value)
         error: str | None = None
+        held: budget.CloudHoldError | None = None
         try:
             HANDLERS[job_type](self._factory, self._settings, payload)
+        except budget.CloudHoldError as exc:
+            held, error = exc, f"held: {exc.code}"
         except ModelUnavailableError as exc:
             error = f"model_unavailable: {exc}"
         except Exception as exc:
@@ -95,7 +109,9 @@ class Worker:
         with self._factory() as db:
             job = db.get(Job, job_id)
             if job is not None:
-                if error is None:
+                if held is not None:
+                    jobs.hold(db, job, held.code, held.retry_seconds)
+                elif error is None:
                     jobs.complete(db, job)
                 else:
                     jobs.retry_or_fail(db, job, error)
@@ -132,6 +148,7 @@ class Worker:
 
     def run_forever(self) -> None:
         self.recover()
+        self._resume_cloud()
         self.beat()
         heartbeat = threading.Thread(target=self._heartbeat_loop, name="heartbeat", daemon=True)
         heartbeat.start()

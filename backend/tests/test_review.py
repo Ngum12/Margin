@@ -28,7 +28,15 @@ from app.schemas.review import QueueItemOut
 from app.services import exports
 from app.services.review import _queue_order
 from tests.conftest import World
-from tests.factories import ApiUser, Factory, make_ready_exam, run_jobs, start_ai, upload_pdf
+from tests.factories import (
+    ApiUser,
+    Factory,
+    approve_guide,
+    make_ready_exam,
+    run_jobs,
+    start_ai,
+    upload_pdf,
+)
 from tests.scan_builder import ScanBuilder, answer_page, render_pdf_pages
 
 
@@ -251,6 +259,7 @@ def test_question_total_is_capped_at_its_maximum(
     )
     db.add(extra)
     db.commit()
+    approve_guide(alice, marked["exam_id"])  # the teacher approves the changed guide (v10)
     alice.post(f"/api/scripts/{script_id}/accept-all")
     review = alice.put(f"/api/scripts/{script_id}/decisions/{extra.id}", json={"marks": 1}).json()
     assert review["questions"][0]["final_total"] == 2  # 3 awarded, capped at 2

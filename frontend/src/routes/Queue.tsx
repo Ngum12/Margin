@@ -13,7 +13,13 @@ import { Icon } from "../components/Icon";
 import { ExamHeader } from "../exam/ExamHeader";
 import { PageCheck } from "../exam/PageCheck";
 import { minutesSeconds } from "../review/focus";
-import { ConfirmButton, TestModelBadge, TestModelBanner } from "../review/ModelLabel";
+import {
+  ConfirmButton,
+  SimulatedBadge,
+  SimulatedBanner,
+  TestModelBadge,
+  TestModelBanner,
+} from "../review/ModelLabel";
 
 const LOW_CONFIDENCE = 0.6;
 
@@ -94,6 +100,7 @@ function ExamQueue({ examId }: { examId: number }) {
       <h2>{t("queue.title")}</h2>
       <p className="muted">{t("queue.help")}</p>
       {queue.test_model_count > 0 && <TestModelBanner count={queue.test_model_count} />}
+      {(queue.simulated_count ?? 0) > 0 && <SimulatedBanner count={queue.simulated_count ?? 0} />}
       <RerunExam
         examId={examId}
         queue={queue}
@@ -289,6 +296,12 @@ function QueueRow({
           <>
             {" "}
             <TestModelBadge />
+          </>
+        )}
+        {item.simulated && (
+          <>
+            {" "}
+            <SimulatedBadge />
           </>
         )}
         {live?.state === "working" && live.step && live.index && live.total && (

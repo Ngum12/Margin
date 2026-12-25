@@ -5,7 +5,7 @@ import http.client
 import json
 import re
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.ai.types import (
     ModelCallTimeoutError,
@@ -15,7 +15,11 @@ from app.ai.types import (
 )
 from app.config import Settings
 
+if TYPE_CHECKING:
+    from app.services.paid_replies import Replies
+
 _MAX_RESPONSE = 2 * 1024 * 1024
+_REAL_CONNECTION = http.client.HTTPSConnection
 
 
 def _unique(items: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -36,35 +40,94 @@ class OpenAIClient:
         self._version: str | None = None
 
     def _request(self, body: dict[str, Any] | None) -> dict[str, Any]:
-        key = self._settings.openai_api_key.get_secret_value()
-        timeout = self._settings.model_timeout_seconds if body else 3
-        connection = http.client.HTTPSConnection("api.openai.com", 443, timeout=timeout)
+        from app.services import budget
+
+        settings = self._settings
+        images = (
+            sum(1 for part in body["input"][0]["content"] if part.get("type") == "input_image")
+            if body
+            else 0
+        )
+        tokens = int(body.get("max_output_tokens", 0)) if body else 0
+        # v10.1 (G-D02-3): bounded before dispatch, then one shared reservation.
+        if images > settings.openai_max_images or tokens > settings.model_max_output_tokens:
+            raise budget.BudgetRefusedError("request_bounds")
+        if settings.provider_simulation and http.client.HTTPSConnection is _REAL_CONNECTION:
+            # v10.2: simulated work has no dollar limit, so it must never reach the provider.
+            raise budget.BudgetRefusedError("simulation_transport")
+        ticket = budget.reserve(
+            settings,
+            cloud=True,
+            model=self.name,
+            images=images,
+            max_output_tokens=tokens,
+            priced=body is not None,
+        )
+        key = settings.openai_api_key.get_secret_value()
+        timeout = settings.model_timeout_seconds if body else 3
+        sent = False
+        obj: dict[str, Any] | None = None
+        error: str | None = None
         try:
-            connection.request(
-                "POST" if body else "GET",
-                "/v1/responses" if body else "/v1/models/" + self.name,
-                body=json.dumps(body).encode() if body else None,
-                headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
-            )
-            response = connection.getresponse()
-            if response.status != 200:
-                raise ModelUnavailableError(f"openai_http_{response.status}")
-            data = response.read(_MAX_RESPONSE + 1)
-        except TimeoutError:
-            raise ModelCallTimeoutError from None
-        except (OSError, http.client.HTTPException):
-            raise ModelUnavailableError("openai_connection") from None
+            connection = http.client.HTTPSConnection("api.openai.com", 443, timeout=timeout)
+            try:
+                try:
+                    connection.connect()
+                except (OSError, http.client.HTTPException):
+                    error = "openai_connection"
+                    raise ModelUnavailableError("openai_connection") from None
+                sent = True  # from here a request may have reached the provider
+                connection.request(
+                    "POST" if body else "GET",
+                    "/v1/responses" if body else "/v1/models/" + self.name,
+                    body=json.dumps(body).encode() if body else None,
+                    headers={
+                        "Authorization": "Bearer " + key,
+                        "Content-Type": "application/json",
+                    },
+                )
+                response = connection.getresponse()
+                if response.status != 200:
+                    error = f"openai_http_{response.status}"
+                    # Refused before any model ran: nothing to bill. Every other failure may
+                    # have been billed and keeps its reservation.
+                    sent = response.status not in budget.REJECTED_UNBILLED
+                    if response.status in (401, 403):
+                        # A wrong key or missing permission never fixes itself: wait, don't fail.
+                        raise budget.CloudHoldError(error, budget.CREDENTIAL_SECONDS)
+                    raise ModelUnavailableError(error)
+                data = response.read(_MAX_RESPONSE + 1)
+            except TimeoutError:
+                error = "openai_timeout"
+                raise ModelCallTimeoutError from None
+            except (OSError, http.client.HTTPException):
+                error = "openai_connection"
+                raise ModelUnavailableError("openai_connection") from None
+            finally:
+                connection.close()
+            if len(data) > _MAX_RESPONSE:
+                error = "openai_oversize"
+                raise ModelOutputInvalidError("openai_oversize")
+            try:
+                parsed = json.loads(data, object_pairs_hook=_unique)
+            except (ValueError, RecursionError):
+                error = "openai_json"
+                raise ModelOutputInvalidError("openai_json") from None
+            if not isinstance(parsed, dict):
+                error = "openai_envelope"
+                raise ModelOutputInvalidError("openai_envelope")
+            obj = parsed
+            return obj
         finally:
-            connection.close()
-        if len(data) > _MAX_RESPONSE:
-            raise ModelOutputInvalidError("openai_oversize")
-        try:
-            obj = json.loads(data, object_pairs_hook=_unique)
-        except (ValueError, RecursionError):
-            raise ModelOutputInvalidError("openai_json") from None
-        if not isinstance(obj, dict):
-            raise ModelOutputInvalidError("openai_envelope")
-        return obj
+            usage = obj.get("usage") if obj else None
+            budget.settle(
+                settings,
+                ticket,
+                sent=sent,
+                usage=usage if isinstance(usage, dict) else None,
+                model_version=str(obj.get("model")) if obj and obj.get("model") else None,
+                error=error,
+            )
 
     def shutdown_date(self) -> date | None:
         """Probe access without sending school data. A missing field is no guarantee."""
@@ -84,6 +147,8 @@ class OpenAIClient:
         return ModelInfo(self.name, "openai:" + (self._version or self.name), "openai")
 
     def inspect(self, prompt: str, schema: dict[str, Any], images: list[bytes]) -> str:
+        from app.services import budget
+
         if not images:
             raise ModelOutputInvalidError("missing_crop")
         parts = [
@@ -94,23 +159,30 @@ class OpenAIClient:
             }
             for image in images
         ]
-        data = self._request(
-            {
-                "model": self.name,
-                "store": False,
-                "max_output_tokens": self._settings.model_max_output_tokens,
-                "instructions": prompt,
-                "input": [{"role": "user", "content": parts}],
-                "text": {
-                    "format": {
-                        "type": "json_schema",
-                        "name": "mark_question",
-                        "strict": True,
-                        "schema": schema,
-                    }
-                },
-            }
-        )
+        body = {
+            "model": self.name,
+            "store": False,
+            "max_output_tokens": self._settings.model_max_output_tokens,
+            "instructions": prompt,
+            "input": [{"role": "user", "content": parts}],
+            "text": {
+                "format": {
+                    "type": "json_schema",
+                    "name": "mark_question",
+                    "strict": True,
+                    "schema": schema,
+                }
+            },
+        }
+        # A reply already paid for in this unfinished question is used again, never bought twice.
+        replies: Replies | None = (budget.CALL.get() or {}).get("replies")
+        slot = replies.slot(body) if replies else None
+        if replies and slot and (kept := replies.find(slot)):
+            if self._version and self._version != kept.model_version:
+                raise ModelUnavailableError("openai_version_changed")
+            self._version = kept.model_version
+            return kept.reply
+        data = self._request(body)
         if data.get("status") != "completed" or data.get("error") is not None:
             raise ModelOutputInvalidError("openai_incomplete")
         actual = data.get("model")
@@ -147,4 +219,6 @@ class OpenAIClient:
             json.loads(raw, object_pairs_hook=_unique)
         except (ValueError, RecursionError):
             raise ModelOutputInvalidError("openai_points") from None
+        if replies and slot:
+            replies.keep(slot, actual, raw)
         return raw

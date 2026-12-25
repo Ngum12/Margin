@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.clock import utcnow
@@ -24,6 +24,9 @@ class AnswerSheet(IdMixin, Base):
     token: Mapped[str] = mapped_column(String(32), unique=True)
     spare: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # v10.1 (G-D02-1): for a spare placed as a continuation, the question ids whose answer it
+    # continues. Its body is read with those questions only; null for every other sheet.
+    continues: Mapped[list[int] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
